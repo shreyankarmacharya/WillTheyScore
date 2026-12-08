@@ -15,10 +15,10 @@
     <string>-R</string>
     <string>shreyankarmacharya/WillTheyScore</string>
   </array>
-  <key>WorkingDirectory</key><string>/Users/shreyankarmacharya/Documents/WillTheyScore</string>
+  <key>WorkingDirectory</key><string>/Users/shreyankarmacharya/Documents/Projects/WillTheyScore</string>
   <key>StartInterval</key><integer>7200</integer>
   <key>RunAtLoad</key><true/>
-  <key>StandardOutPath</key><string>/Users/shreyankarmacharya/Documents/WillTheyScore/logs/dispatch.log</string>
-  <key>StandardErrorPath</key><string>/Users/shreyankarmacharya/Documents/WillTheyScore/logs/dispatch.err</string>
+  <key>StandardOutPath</key><string>/Users/shreyankarmacharya/Documents/Projects/WillTheyScore/logs/dispatch.log</string>
+  <key>StandardErrorPath</key><string>/Users/shreyankarmacharya/Documents/Projects/WillTheyScore/logs/dispatch.err</string>
 </dict>
 </plist>
