@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.willtheyscore.dispatch</string>
+  <!-- Asks GitHub to start live-forecast.yml now (workflow_dispatch). GitHub drops many
+       scheduled runs; dispatched runs start within seconds. The forecast still runs and
+       commits on GitHub (independent timestamp). Only runs while the Mac is awake. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/gh</string>
+    <string>workflow</string>
+    <string>run</string>
+    <string>live-forecast.yml</string>
+    <string>-R</string>
+    <string>shreyankarmacharya/WillTheyScore</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/shreyankarmacharya/Documents/WillTheyScore</string>
+  <key>StartInterval</key><integer>7200</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>/Users/shreyankarmacharya/Documents/WillTheyScore/logs/dispatch.log</string>
+  <key>StandardErrorPath</key><string>/Users/shreyankarmacharya/Documents/WillTheyScore/logs/dispatch.err</string>
+</dict>
+</plist>

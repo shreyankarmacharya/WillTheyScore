@@ -1,0 +1,18 @@
+# local environment
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+logs/
+
+# downloaded and derived data (scripts/fetch_raw.py re-creates it)
+data/raw/fpl_archive/
+data/raw/football_data/
+data/raw/fpl_gapfill/
+data/raw/fpl_element_summary/
+data/raw/.fetch_cache.json
+data/processed/
+
+# point-in-time FPL copies: cannot be downloaded again, so back them up outside git
+data/raw/fpl_snapshots/
+data/raw/live_inputs/

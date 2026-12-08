@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.willtheyscore.fpl-snapshot</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/shreyankarmacharya/Documents/WillTheyScore/.venv/bin/python</string>
+    <string>/Users/shreyankarmacharya/Documents/WillTheyScore/scripts/fpl_snapshot.py</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/shreyankarmacharya/Documents/WillTheyScore</string>
+  <!-- Runs hourly; the script itself decides whether a snapshot is due. -->
+  <key>StartInterval</key><integer>3600</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>/Users/shreyankarmacharya/Documents/WillTheyScore/logs/fpl_snapshot.log</string>
+  <key>StandardErrorPath</key><string>/Users/shreyankarmacharya/Documents/WillTheyScore/logs/fpl_snapshot.err</string>
+</dict>
+</plist>

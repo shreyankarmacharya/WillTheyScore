@@ -1,0 +1,69 @@
+# Issues the live forecasts from GitHub. The commit that appends rows to
+# forecasts/archive.csv gives every forecast an independent, pre-kickoff timestamp.
+name: live-forecast
+
+on:
+  schedule:
+    # Hourly at :43. FPL deadlines are usually 11:00, 13:30 or 18:30 UTC; the script
+    # only appends when its inputs changed (new finished GW, archive or results update),
+    # so extra runs cost nothing. GitHub delays and drops scheduled runs (2 of the first 7
+    # three-hourly slots fired, 1.5-2 h late), so runs are hourly and the Mac also starts
+    # this workflow every 2 h via workflow_dispatch (scripts/launchd/com.willtheyscore.dispatch.plist).
+    - cron: "43 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-forecast
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Restore raw-data cache (archives, element-summary responses)
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/raw/fpl_archive
+            data/raw/football_data
+            data/raw/fpl_element_summary
+            data/raw/.fetch_cache.json
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+      - name: Download reproducible raw data (conditional GETs)
+        # A vaastav/football-data hiccup must not block the forecast: it then runs on the
+        # cached files (FPL gap-fill covers missing GWs; the audits still refuse bad data).
+        continue-on-error: true
+        run: python scripts/fetch_raw.py --all
+      - name: Forecast
+        id: fc
+        run: |
+          set +e
+          python scripts/live_forecast.py --skip-refresh
+          echo "rc=$?" >> "$GITHUB_OUTPUT"
+      - name: Archive is append-only
+        run: python -m pytest tests/test_archive.py -q
+      - name: Commit forecasts
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add forecasts/
+          if ! git diff --cached --quiet; then
+            git commit -m "forecast: run $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            git push
+          fi
+      - name: Fail if the forecast refused or errored
+        if: steps.fc.outputs.rc != '0'
+        run: |
+          tail -n 20 logs/live_forecast.log || true
+          exit 1

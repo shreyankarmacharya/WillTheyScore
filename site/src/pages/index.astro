@@ -1,0 +1,9 @@
+---
+import data from '../data/site.json';
+import styles from '../styles.css?raw';
+import controls from '../controls.js?raw';
+import { renderSite } from '../render.mjs';
+
+const html = renderSite(data, { styles, controls });
+---
+<Fragment set:html={html} />
