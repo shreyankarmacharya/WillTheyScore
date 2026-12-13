@@ -1,0 +1,30 @@
+# Publishing Will They Score?
+
+## Scope and release baseline
+
+The canonical host is https://will-they-score.vercel.app/. A read-only check on 14 December 2026 in Kathmandu returned 200 for the homepage, its index.html variant and both Google verification files. The sitemap, robots file and a deliberately missing path returned 404. No private account or search traffic metrics were available for this check.
+
+Before public distribution, confirm the scope of permissions for fixtures, historical storage, derived results and availability under the [league terms](https://www.premierleague.com/en/terms-and-conditions) and the third-party archive. [Football-Data’s policy](https://football-data.co.uk/contact.php) limits automation to twice weekly and describes a limited use case. The fetcher makes zero requests to that provider. A cold forecast runner needs permitted historical inputs restored to its cache. The website builds independently.
+
+## Record format
+
+- The unchanged CSV keys a prediction by run start, player code, fixture, horizon and model. Its deadline is the next cutoff at issue. `p` is the saved conditional probability, `p_base` the base probability and `b` the change in log-odds.
+- `forecasts/publication/2026-27/issues.jsonl` joins each accepted issue to its season, version, input hashes, coverage, fixture map, target deadlines and club/position groups. Each group maps seasonal element to persistent code. Only hashes matching both original inputs qualify as exact. Four of the first 13 issues match. Nine use nearby compatible snapshots checked against every row. These labels are marked as reconstructed. Unknown completion and production times stay unknown. Early revision links point to the import.
+- `latest.json` records the schedule and featured availability at the last changed observation. Only flags, playing chances and short condition/return fields are retained. Raw API responses stay outside Git. The current next-week flag never supplies playing chances for later rounds.
+- `results/gwN.json` maps element-fixture pairs to [player code, minutes, scored at least once]. Season, week, check time, source hash and prior corrected values live alongside the map. The two initial check times are the local result-file capture times. Missing minutes remain unresolved. An explicit zero is a non-appearance. Changes are rechecked for the latest two checked rounds during the midnight UTC hour. Older corrections require a scoped recheck.
+- To reproduce the record, select the last eligible one-week forecast per player-fixture, verify the code against checked outcomes and exclude zero minutes. Sum unrounded probabilities and binary goals. Average squared errors and negative natural logs on that same set. The retrospective `all_same_matches` series is independent of this calculation.
+- Keep season and cohort identifiers in `scripts/publication.py`. At rollover retain the previous archive, issue records, outcomes and published routes. A new FPL season is rejected until the new configuration and mapping are reviewed. Keep stable player codes and add a permanent redirect in `vercel.json` before changing a published slug.
+
+## Publication and review
+
+1. The forecast job checks the cutoff again immediately before appending. The site job collects data once after a run and independently every six hours. The half-hour watchdog compares the production state and expiry with a new export from the last good inputs. A missed deadline clears the board even when FPL is unavailable. GitHub schedules can run late. Dated headings and the browser warning are a fallback.
+2. `npm --prefix site run build` exports, renders and verifies the static site. Production builds include the release manifest. Vercel previews use noindex and an empty sitemap. After deployment, run `python3 site/scripts/release.py verify` to check canonical production responses and hashes. The earliest successful workflow check for an issue provides an upper bound on first visibility. Consult its artifact and the Vercel deployment log for the revision and event. A check after cutoff cannot prove late publication.
+3. Check the production alias, preview headers, one-hop index redirects, both verification owners, real 404s, firewall, build count and usage. Inspect representative pages in Schema.org Validator and Google’s Rich Results Test. Verify the HTTPS property in Search Console and Bing Webmaster Tools, submit the sitemap once and inspect a player, a locked week and a checked week. Review AI search controls separately from training preferences.
+4. IndexNow is disabled by default. Only after production acceptance, configure the same public `INDEXNOW_KEY` at build time and on the operator machine. The build writes the public key file. Run `python3 site/scripts/release.py baseline` once, then `python3 site/scripts/release.py notify` on that machine after verified changes. Keep the ignored `site/.release/indexnow.json` checkpoint. A 202 means pending. Failed calls preserve prior hashes. Retry transient failures after at least five minutes with increasing delays. Inspect invalid keys before retrying. Unset the variable to disable the key on the next release.
+5. Hold expansion and notifications if counts diverge, deadlines are stale or verification fails. Keep the published URLs and rebuild from the last verified inputs at the current time.
+
+## Weekly scorecard
+
+Record separate rows per page type, device and market in [the scorecard](scorecard.csv). Compare equal pre-deadline windows. Split brand, player, opponent, week and method queries. Keep search impressions separate from referrals and bot activity. Leave unobserved values blank.
+
+Once a month, sample answers for a player, matchup, historical result and methodology. Record engine, region, date, citation URL, player, opponent, gameweek, probability, condition, issue and outcome. Count any stale or unsupported answers. Review expansion after six to eight rounds, looking for repeated relevant discovery across two rounds and no stale forecasts.

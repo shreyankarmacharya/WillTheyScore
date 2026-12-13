@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview"
+    "build": "python3 scripts/export_data.py && astro build && python3 scripts/verify.py",
+    "preview": "astro preview",
+    "predev": "python3 scripts/export_data.py"
   },
   "dependencies": {
     "astro": "^6.0.0"

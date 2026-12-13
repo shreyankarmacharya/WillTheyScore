@@ -1,0 +1,46 @@
+---
+import Page from '../components/Page.astro';
+import { archiveUrl, data, method } from '../routes.mjs';
+import { REPO, date } from '../format.mjs';
+const [start, end] = data.pageviewWindow.map(v => date.format(new Date(v)));
+const version = data.forecast.modelVersion;
+---
+<Page page={method}>
+  <header class="detail-head">
+    <p class="season">Methodology · Premier League {data.season}</p>
+    <h1>How we forecast a goal</h1>
+    <p class="intro-copy">If a player gets on the pitch, what’s the chance he scores at least once? A 30% forecast means we’d expect a goal in about 30 out of 100 similar appearances.</p>
+  </header>
+  <section class="detail-block">
+    <h2>What goes into a forecast?</h2>
+    <dl class="method-inputs">
+      <div><dt>Scoring</dt><dd>Goals and expected goals per 90 minutes over up to 38 appearances. Expected goals measure the quality of shooting chances. For players with less history, we give more weight to averages from 2016–17 through 2021–22.</dd></div>
+      <div><dt>Playing time</dt><dd>Recent starts and minutes help distinguish a regular starter from someone likely to play the last ten minutes. Either counts as an appearance.</dd></div>
+      <div><dt>Match</dt><dd>The model uses position, venue, team attack and opponent defence, including goals and shots on target. When shot figures lag behind, the scores can still update and the board flags the gap.</dd></div>
+      <div><dt>Availability</dt><dd>FPL’s chance of playing is separate. It applies to the next gameweek only. A player who is ruled out can still have a saved scoring chance conditional on playing.</dd></div>
+    </dl>
+  </section>
+  <section class="detail-block">
+    <h2>Three leads, three models</h2>
+    <p>We trained a separate logistic regression for each lead of one, two or three gameweeks. Training covered GW16 of 2022–23 through 2025–26. The models use only information available before the forecast cutoff. Longer leads carry more uncertainty.</p>
+    <p>A reinforcement learning policy trained with Double Q-learning can adjust the base forecast for recent form. We keep that policy fixed during the season. The saved probability is the logistic function of the base log-odds plus the adjustment. A change between issues can reflect several inputs or a different lead.</p>
+    <p>Current <a href={`${REPO}/blob/main/forecasts/models/${version}.json`}>model card</a> <code>{version}</code>. Earlier versions are identified in the issue histories.</p>
+  </section>
+  <section class="detail-block">
+    <h2>Who counts?</h2>
+    <p>The model covers Premier League midfielders and forwards. We chose the {data.featuredCount} on the board by median daily Wikipedia page views from {start} to {end}. Popular players can score more often than the wider group, so we report both separately.</p>
+    <p>We score the last eligible forecast made one gameweek ahead for each player and fixture. One or more goals count as one success. Zero minutes and missing results are excluded. A double gameweek has two separate chances. A blank has none.</p>
+    <p>For comparison, the backtest gives everyone the same probability within each lead. We compare both models on the same appearances. Lower log loss and Brier scores are better. See <a href="/results/">how the forecasts did</a>.</p>
+  </section>
+  <section class="detail-block">
+    <h2>Timing and corrections</h2>
+    <p>Issue time marks the start of a run. Early forecasts were imported into this repository on 8 December 2026. The saved times alone cannot establish when readers first saw them. We identify reconstructed fixture labels and keep forecast values unchanged.</p>
+    <p>We match FPL’s checked results by season, gameweek, player ID and fixture, then verify the player’s persistent code. Corrections appear on the same gameweek page and in the <a href="/results/#corrections">correction log</a>.</p>
+    <p>To cite a forecast, link to the player’s row in the <a href={archiveUrl}>gameweek archive</a> and include the opponent, issue time and “if he plays” condition.</p>
+  </section>
+  <section class="detail-block">
+    <h2>Sources and contact</h2>
+    <p><a href="https://github.com/shreyankarmacharya">@shreyankarmacharya</a> maintains this independent, non-commercial project for learning. It offers no betting advice. <a href={`${REPO}/issues/new`}>Report an error on GitHub</a> with the gameweek and a link.</p>
+    <p>Fixtures, player availability and checked outcomes come from <a href="https://fantasy.premierleague.com/">Fantasy Premier League</a>. Historical player data comes from the <a href="https://github.com/vaastav/Fantasy-Premier-League">vaastav archive</a>. Historical results and shot figures come from <a href="https://www.football-data.co.uk/">Football-Data</a>. The MIT licence covers project code only.</p>
+  </section>
+</Page>

@@ -1,5 +1,3 @@
-# Vercel builds on Git pushes. Trigger it here too so successful live-forecast
-# runs can refresh team news and results even when they do not commit new forecasts.
 name: site
 
 on:
@@ -7,28 +5,68 @@ on:
     workflows: [live-forecast]
     types: [completed]
     branches: [main]
+  # Independent of forecasting, including after the last FPL deadline.
+  schedule:
+    - cron: "3,33 * * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch: {}
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: vercel-production
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  deploy:
-    # A live-forecast run that failed or was refused must not redeploy.
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+  publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 12
     environment:
       name: vercel-production
       url: https://will-they-score.vercel.app/
     steps:
-      - name: Trigger the Vercel production build
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Collect team news and checked outcomes
+        id: refresh
+        # Half-hour checks normally only inspect the published board.
+        if: github.event_name != 'schedule' || github.event.schedule == '17 */6 * * *'
+        continue-on-error: true
+        run: python site/scripts/collect.py
+      - name: Validate the complete snapshot before committing any changes
+        if: steps.refresh.outcome == 'success'
+        run: |
+          python site/scripts/export_data.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add forecasts/publication/
+          if ! git diff --cached --quiet; then
+            git commit -m "site: refresh checked outcomes and availability"
+            git push
+          fi
+      - name: Check the deployed board against the saved inputs and current deadline
+        id: watch
+        continue-on-error: true
+        run: python site/scripts/release.py watch --attempts 2
+      - name: Request a build only if needed
+        if: steps.watch.outcome == 'failure' || github.event_name == 'workflow_dispatch'
         env:
           VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
         run: |
           : "${VERCEL_DEPLOY_HOOK:?VERCEL_DEPLOY_HOOK is missing}"
           curl --fail --silent --show-error --max-time 30 --request POST "$VERCEL_DEPLOY_HOOK"
+          python site/scripts/release.py verify --attempts 8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: production-check-${{ github.run_id }}
+          path: site/.release/verified.json
+          if-no-files-found: error
+      - name: Report upstream failure separately
+        if: steps.refresh.outcome == 'failure'
+        run: exit 1

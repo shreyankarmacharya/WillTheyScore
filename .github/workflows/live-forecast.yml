@@ -1,5 +1,4 @@
-# Issues the live forecasts from GitHub. The commit that appends rows to
-# forecasts/archive.csv gives every forecast an independent, pre-kickoff timestamp.
+# Record forecasts and their inputs. Production verification runs separately.
 name: live-forecast
 
 on:
@@ -41,7 +40,7 @@ jobs:
           key: raw-${{ github.run_id }}
           restore-keys: raw-
       - name: Download reproducible raw data (conditional GETs)
-        # A vaastav/football-data hiccup must not block the forecast: it then runs on the
+        # A vaastav hiccup must not block the forecast: it then runs on the
         # cached files (FPL gap-fill covers missing GWs; the audits still refuse bad data).
         continue-on-error: true
         run: python scripts/fetch_raw.py --all
@@ -52,7 +51,9 @@ jobs:
           python scripts/live_forecast.py --skip-refresh
           echo "rc=$?" >> "$GITHUB_OUTPUT"
       - name: Archive is append-only
-        run: python -m pytest tests/test_archive.py -q
+        run: python -m pytest tests/test_archive.py tests/test_site.py tests/test_publication.py -q
+      - name: Validate issue context
+        run: python site/scripts/export_data.py
       - name: Commit forecasts
         run: |
           git config user.name "github-actions[bot]"

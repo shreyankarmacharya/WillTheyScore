@@ -5,7 +5,7 @@
     .venv/bin/python scripts/live_forecast.py --dry-run    # everything except the append
 
 Steps (each one refuses loudly rather than forecasting on incomplete data):
-  1. Refresh the live-season raw files (vaastav archive + football-data; conditional GETs).
+  1. Refresh the live-season raw files (vaastav archive; football-data is cache-only).
   2. Fetch FPL bootstrap-static + fixtures now; save them gzipped under data/raw/live_inputs/.
   3. Gap-fill: every *finished* fixture not yet in the vaastav archive is fetched from FPL
      element-summary/{id}, without waiting for the rest of its gameweek, converted to the
@@ -58,10 +58,11 @@ import audit_football_data  # noqa: E402
 import audit_fpl_archive  # noqa: E402
 import features as F  # noqa: E402
 import fetch_raw  # noqa: E402
+import publication  # noqa: E402
 from live_card import LIVE_MODEL_VERSION, LiveCard, Refuse  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-LIVE_SEASON = "2026-27"
+LIVE_SEASON = publication.SEASON
 FPL = "https://fantasy.premierleague.com/api/"
 UA = fetch_raw.UA
 PAUSE_S = 0.6
@@ -421,7 +422,7 @@ def run(dry_run: bool = False, skip_refresh: bool = False, verify: bool = False)
         logf.write(line + "\n")
         logf.flush()
 
-    rec = {"run_at": fmt_ts(now), "dry_run": dry_run}
+    rec = {"run_at": fmt_ts(now), "season": LIVE_SEASON, "dry_run": dry_run}
     try:
         if not skip_refresh:
             log("refresh: " + json.dumps(fetch_raw.fetch([LIVE_SEASON], verbose=False)))
@@ -464,7 +465,14 @@ def run(dry_run: bool = False, skip_refresh: bool = False, verify: bool = False)
             log(f"dry run: would append {len(new)} rows ({rec['players']} players, GWs {rec['gws']})")
             print(new.describe().to_string())
         else:
+            context = publication.issue_record(
+                rec, new.to_dict("records"), bootstrap, fixtures, observed_at=rec["run_at"])
+            completed = utcnow()
+            if ts(completed) >= ts(rec["deadline"]) or (live["kickoff_time"] <= ts(completed)).any():
+                raise Refuse("forecast completed after the deadline or kickoff")
+            rec["completed_at"] = context["completedAt"] = fmt_ts(completed)
             append_archive(new)
+            publication.write_issue(context)
             rec["appended"] = True
             log(f"archive: appended {len(new)} rows ({rec['players']} players, GWs {rec['gws']}) "
                 f"issued {fmt_ts(now)} before deadline {nxt['deadline_time']}")

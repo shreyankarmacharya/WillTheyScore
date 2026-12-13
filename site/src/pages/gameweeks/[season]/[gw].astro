@@ -1,0 +1,81 @@
+---
+import Page from '../../../components/Page.astro';
+import Answer from '../../../components/Answer.astro';
+import Match from '../../../components/Match.astro';
+import { archiveUrl, paths, data, gameweeks } from '../../../routes.mjs';
+import { REPO, status, timestamp } from '../../../format.mjs';
+import { coverageLines } from '../../../render.mjs';
+export function getStaticPaths() { return paths('week'); }
+const { page } = Astro.props;
+const { week } = page;
+const { forecasts, record, number, phase } = week;
+const position = gameweeks.findIndex(p => p.url === page.url);
+const previous = gameweeks[position - 1], next = gameweeks[position + 1];
+const top = forecasts.find(r => r.status !== 'moved' && !['departed', 'no_forecast'].includes(r.availability));
+const groups = new Map();
+for (const r of forecasts) {
+  if (!groups.has(r.fixture)) groups.set(r.fixture, []);
+  groups.get(r.fixture).push(r);
+}
+const matches = [...groups.values()].sort(([a], [b]) => (a.kickoff || 'Z').localeCompare(b.kickoff || 'Z'));
+const clubs = new Set(forecasts.map(r => r.club));
+const heading = phase === 'checked' ? 'forecasts and results' : phase === 'locked' ? 'locked forecasts' : phase === 'earlier' ? 'earlier forecasts' : 'goalscorer forecasts';
+---
+<Page page={page}>
+  <header class="detail-head week-head">
+    <div>
+      <p class="season">Premier League {data.season} · Featured players only</p>
+      <h1>GW{number} {heading}</h1>
+      {phase === 'earlier' && <p>These are earlier estimates. No new one-week issue is available.</p>}
+      {top && <Answer row={top} week={week} />}
+    </div>
+    <dl class="issue">
+      <dt>Gameweek status</dt><dd class:list={['state', phase]}>{status[phase]}</dd>
+      <dt>FPL deadline</dt><dd set:html={timestamp(week.deadline)} />
+      <Fragment set:html={coverageLines(week.dataCoverage)} />
+    </dl>
+  </header>
+  {record && <section class="week-totals">
+    <h2>How the featured players did</h2>
+    <dl class="score-pair">
+      <div><dt>Appearances</dt><dd>{record.featured.appearances}</dd></div>
+      <div><dt>Expected to score</dt><dd>{record.featured.expected.toFixed(2)}</dd></div>
+      <div><dt>Scored</dt><dd>{record.featured.scored}</dd></div>
+    </dl>
+    <p class="muted">One gameweek ahead · Checked <Fragment set:html={timestamp(record.checkedAt)} /> · {record.missing} unresolved across all players</p>
+    {record.changes.map(c => <p class="muted">{c.count} result updates on <Fragment set:html={timestamp(c.at)} /></p>)}
+  </section>}
+  <section class="detail-block">
+    <h2>By fixture</h2>
+    <p>{new Set(forecasts.map(r => r.code)).size} featured players from {clubs.size} clubs cover {groups.size} of {week.fixtureCount} fixtures.
+      Open a player’s forecast history to see each estimate and when it was made.</p>
+    {phase === 'upcoming' && <p>FPL availability as of <Fragment set:html={timestamp(data.forecast.teamNewsAt, true)} />. Playing chances apply only to FPL’s next gameweek.</p>}
+    <nav class="fixture-links" aria-label="Jump to fixture">
+      {matches.map(([r]) => <a href={`#fixture-${r.fixture}`}>{r.venue === 'Home' ? r.club : r.opponent} v {r.venue === 'Away' ? r.club : r.opponent}</a>)}
+    </nav>
+    {matches.map(rows => {
+      const r = rows[0];
+      const [home, away] = r.venue === 'Home' ? [r.club, r.opponent] : [r.opponent, r.club];
+      return <section class="fixture" id={`fixture-${r.fixture}`}>
+        <header>
+          <h3>{home} <span>v</span> {away}</h3>
+          <p>{r.status === 'moved' ? 'Original kickoff' : 'Kickoff'} {r.kickoff ? <Fragment set:html={timestamp(r.kickoff)} /> : 'to be confirmed'}</p>
+        </header>
+        <div class="match-list">{rows.map(row => <Match row={row} week={week} />)}</div>
+      </section>;
+    })}
+  </section>
+  <section class="detail-block source-note">
+    <h2>About these forecasts</h2>
+    <p>{week.issues} saved issues for GW{number}. {phase === 'upcoming' ? 'The forecasts can change until the deadline.' : 'The final eligible one-week forecast counts. Earlier leads are shown separately if it was missing.'}
+      {' '}Only appearances with positive minutes enter the results.</p>
+    <p>{week.exact ? 'The latest issue matches both saved FPL input hashes.' : 'The latest issue’s club and fixture labels were reconstructed from a compatible FPL snapshot.'}
+      {' '}Snapshot <Fragment set:html={timestamp(week.snapshotAt)} />. Issue times mark run start. {week.completedAt && <>Completed <Fragment set:html={timestamp(week.completedAt)} />.</>}</p>
+    <p>Model <code>{week.version}</code> · <a href={`${REPO}/blob/${week.revision || 'main'}/forecasts/archive.csv`}>Saved rows</a> · <a href="/methodology/">Method</a> · <a href="/results/">All results</a></p>
+  </section>
+  <nav class="related" aria-label="Gameweek navigation">
+    {previous && <a href={previous.url}>← {previous.label}</a>}
+    <a href={archiveUrl}>Season archive</a><a href="/#forecasts">Current board</a>
+    {next && <a href={next.url}>{next.label} →</a>}
+  </nav>
+</Page>

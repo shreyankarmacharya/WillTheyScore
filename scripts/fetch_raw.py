@@ -7,7 +7,7 @@
 Sources (see README "Attribution"):
   * vaastav/Fantasy-Premier-League: data/<season>/{gws/merged_gw.csv, players_raw.csv,
     fixtures.csv, teams.csv} and data/master_team_list.csv
-  * football-data.co.uk: mmz4281/<yyYY>/E0.csv
+  * football-data.co.uk: cache only, pending source permission review
 
 Polite by design: a generic User-Agent, one request at a time with a pause, and
 conditional GETs (ETag / Last-Modified stored in data/raw/.fetch_cache.json), so an
@@ -32,7 +32,6 @@ CACHE = RAW / ".fetch_cache.json"
 
 UA = "WillTheyScore/0.2 (non-commercial research; python-requests)"
 VAASTAV = "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/master/data/"
-FD_URL = "https://www.football-data.co.uk/mmz4281/{yy}/E0.csv"
 SEASONS = [f"{y}-{str(y + 1)[2:]}" for y in range(2016, 2027)]
 LIVE = SEASONS[-1]
 PAUSE_S = 1.0
@@ -96,9 +95,9 @@ def fetch(seasons: list[str], refresh_complete: bool = False, verbose: bool = Tr
                 status[f"{s}/{fname}"] = get(sess, VAASTAV + f"{s}/{rel}", dest, cache, optional)
             yy = s[2:4] + s[5:7]
             dest = FD / f"E0_{yy}.csv"
-            if dest.exists() and not live and not refresh_complete:
-                continue
-            status[f"E0_{yy}.csv"] = get(sess, FD_URL.format(yy=yy), dest, cache)
+            # A conditional GET still contacts the provider. Retain audited local files
+            # without sending provider requests from hourly jobs or fresh checkouts.
+            status[dest.name] = "cached" if dest.is_file() else "missing (cache only)"
     finally:
         _save_cache(cache)
     if verbose:

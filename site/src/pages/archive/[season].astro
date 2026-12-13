@@ -1,0 +1,37 @@
+---
+import Page from '../../components/Page.astro';
+import { data, paths, profiles, weekUrl } from '../../routes.mjs';
+import { status, timestamp, lead } from '../../format.mjs';
+export function getStaticPaths() { return paths('archive'); }
+const { page } = Astro.props;
+---
+<Page page={page}>
+  <header class="detail-head">
+    <p class="season">Premier League · {data.season}</p>
+    <h1>Forecast archive</h1>
+    <p class="intro-copy">Follow each gameweek from its first forecast to the checked results. The counts cover appearances by the {data.featuredCount} featured players.</p>
+  </header>
+  <section class="archive-list" aria-label="Issued gameweeks">
+    {[...data.weeks].reverse().map(w => {
+      const destination = weekUrl(w.number) || (w.current ? `/#gw-${w.number}` : w.record ? `/results/#record-${w.number}` : null);
+      return <article class="archive-row" id={`gw-${w.number}`}>
+        <div>
+          <h2>{destination ? <a href={destination}>GW{w.number} <span aria-hidden="true">→</span></a> : `GW${w.number}`}</h2>
+          <p class:list={['state', w.phase]}>{status[w.phase]}</p>
+        </div>
+        <div><p>FPL deadline</p><span set:html={timestamp(w.deadline)} /></div>
+        <div><p>Last issue · {lead(w.horizon)}</p><span set:html={timestamp(w.issuedAt)} /></div>
+        {w.record ? <dl class="archive-score">
+          <div><dt>Played</dt><dd>{w.record.featured.appearances}</dd></div>
+          <div><dt>Expected</dt><dd>{w.record.featured.expected.toFixed(2)}</dd></div>
+          <div><dt>Scored</dt><dd>{w.record.featured.scored}</dd></div>
+        </dl> : <p class="muted">{w.phase === 'locked' ? 'Waiting for FPL checks' : w.phase === 'checked' ? 'No one-week forecast' : 'Forecasts can still change'}</p>}
+      </article>;
+    })}
+  </section>
+  <p class="section-source">Expected counts sum the unrounded, one-week chances for players who appeared. The record starts with GW{data.weeks[0].number}. <a href="/results/">See the full results</a></p>
+  <section class="detail-block">
+    <h2>Player histories</h2>
+    <nav class="related" aria-label="Player histories">{profiles.map(p => <a href={p.url}>{p.label}</a>)}</nav>
+  </section>
+</Page>

@@ -1,18 +1,26 @@
-"""Export the latest featured forecasts, the live record and the earlier evaluation for the website."""
-
+"""Build the board, individual histories and the season record from the same verified rows."""
 from collections import defaultdict
-import csv
-from datetime import datetime, timezone
-import gzip
+from datetime import datetime
+import hashlib
 import json
+import math
 from pathlib import Path
 import re
-
+import sys
 
 SITE = Path(__file__).resolve().parents[1]
 ROOT = SITE.parent
-LIVE_INPUTS = ROOT / "data/raw/live_inputs"
-FPL_SNAPSHOTS = ROOT / "data/raw/fpl_snapshots"
+sys.path.insert(0, str(ROOT / "scripts"))
+import publication as pub  # noqa: E402
+
+EVALUATION = ROOT / "evaluation"
+OUTPUT = SITE / "src/data/site.json"
+EVALUATION_WINDOW = "GW1–13"
+PILOT = {
+    "223094": "erling-haaland", "244851": "cole-palmer", "141746": "bruno-fernandes",
+    "224117": "viktor-gyokeres", "184029": "martin-odegaard",
+}
+NAMES = {"141746": "Bruno Fernandes", "551499": "Víctor Muñoz"}
 OUT_STATUSES = {"i", "s", "u", "n"}
 DOUBTFUL_CHANCES = {25, 50, 75}
 # The two ways FPL news gives a return date. A ban's end is fixed; an injury date is an estimate
@@ -23,92 +31,6 @@ SUSPENDED = re.compile(r"Suspended until ")
 DEPARTED = re.compile(r"has (?:joined .*(?:permanently|for the rest of the sea)|departed)", re.IGNORECASE)
 # Rows with nothing to rank go last, in this order.
 LAST = {"out": 1, "departed": 2, "no_match": 3, "no_forecast": 4}
-EVALUATION = ROOT / "evaluation"
-OUTPUT = SITE / "src/data/site.json"
-EVALUATION_WINDOW = "GW1–13"
-RESULTS = LIVE_INPUTS / "results"
-# The first gameweek forecast by the current model before its deadline.
-FIRST_LIVE_GW = 13
-
-
-def csv_rows(path):
-    with path.open(encoding="utf-8", newline="") as source:
-        return list(csv.DictReader(source))
-
-
-def read_gzip(path):
-    with gzip.open(path, "rt", encoding="utf-8") as source:
-        return json.load(source)
-
-
-def snapshot_pairs(issued_at):
-    with (ROOT / "forecasts/runs.jsonl").open(encoding="utf-8") as source:
-        for line in source:
-            run = json.loads(line)
-            if run["run_at"] == issued_at and run.get("appended"):
-                inputs = run["inputs"]
-                yield (
-                    ROOT / inputs["bootstrap-static"]["path"],
-                    ROOT / inputs["fixtures"]["path"],
-                )
-
-    fixture_files = LIVE_INPUTS.rglob("*_fixtures.json.gz")
-    for fixture_file in sorted(fixture_files, key=lambda file: file.name, reverse=True):
-        stamp = fixture_file.name.split("_", 1)[0]
-        yield fixture_file.with_name(f"{stamp}_bootstrap-static.json.gz"), fixture_file
-
-
-def local_fixture_data(issued_at, forecasts):
-    for bootstrap_file, fixture_file in snapshot_pairs(issued_at):
-        if not (bootstrap_file.is_file() and fixture_file.is_file()):
-            continue
-        bootstrap = read_gzip(bootstrap_file)
-        players = {player["id"]: player for player in bootstrap["elements"]}
-        fixtures = {fixture["id"]: fixture for fixture in read_gzip(fixture_file)}
-        if not all(
-            int(row["element"]) in players and int(row["fixture"]) in fixtures
-            for row in forecasts
-        ):
-            continue
-        for row in forecasts:
-            player = players[int(row["element"])]
-            fixture = fixtures[int(row["fixture"])]
-            if (
-                player["code"] != int(row["code"])
-                or fixture["event"] != int(row["gw"])
-                or player["team"] not in (fixture["team_h"], fixture["team_a"])
-            ):
-                break
-        else:
-            return bootstrap, fixtures, stamp_time(fixture_file)
-
-    raise ValueError("The latest forecasts have no matching local FPL fixture snapshot.")
-
-
-def stamp_time(path):
-    stamp = path.name.split("_", 1)[0]
-    captured_at = datetime.strptime(stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
-    return captured_at.isoformat().replace("+00:00", "Z")
-
-
-def team_news():
-    """Read FPL availability from the newest local bootstrap-static snapshot.
-
-    Returns the players keyed by code, the gameweek FPL's chance of playing refers to, and the
-    time the snapshot was taken.
-    """
-    snapshots = [
-        path
-        for folder in (LIVE_INPUTS, FPL_SNAPSHOTS)
-        for path in folder.rglob("*_bootstrap-static.json.gz")
-    ]
-    if not snapshots:
-        raise ValueError("No local FPL bootstrap-static snapshot for team news.")
-    newest = max(snapshots, key=lambda path: (path.name, path.parts[-5] == "live_inputs"))
-    bootstrap = read_gzip(newest)
-    players = {player["code"]: player for player in bootstrap["elements"]}
-    next_gw = next((event["id"] for event in bootstrap["events"] if event["is_next"]), None)
-    return players, next_gw, stamp_time(newest)
 
 
 def availability(player, is_next):
@@ -194,144 +116,15 @@ def without_forecast(featured_row, player, gw, teams, fixtures):
     }
 
 
-def data_coverage(issued_at, fixtures):
-    """Which results the published forecast was built from, as recorded by its run."""
-    with (ROOT / "forecasts/runs.jsonl").open(encoding="utf-8") as source:
-        runs = [json.loads(line) for line in source]
-    run = next((r for r in runs if r["run_at"] == issued_at and r.get("appended")), None)
-    if run is None:
-        return None
-    # Runs before data_through_gw was recorded only used gameweeks FPL had checked.
-    through = run.get("data_through_gw", run.get("latest_finished_gw"))
-    return {
-        "throughGw": through,
-        "extraMatches": run.get("data_extra_matches", 0),
-        "missingGws": [gw for gw in range(through + 1, run["next_gw"])],
-        "shotsMissingGws": run.get("shots_missing_gws", []),
-    }
-
-
 def week_order(row):
     return (LAST.get(row["availability"], 0), -(row["probability"] or 0), row["name"])
 
 
-def latest_forecasts(featured):
-    archive = csv_rows(ROOT / "forecasts/archive.csv")
-    issued_at = max(row["issued_at"] for row in archive)
-    rows = [row for row in archive if row["issued_at"] == issued_at and row["code"] in featured]
-    if not rows:
-        raise ValueError("The latest archive run has no featured-player forecasts.")
-
-    bootstrap, fixtures, snapshot_at = local_fixture_data(issued_at, rows)
-    teams = {team["id"]: team for team in bootstrap["teams"]}
-    players = {player["id"]: player for player in bootstrap["elements"]}
-    deadlines = {event["id"]: event["deadline_time"] for event in bootstrap["events"]}
-    news, next_gw, team_news_at = team_news()
-    kickoffs = defaultdict(list)
-    for row in rows:
-        kickoffs[row["code"], int(row["gw"])].append(fixtures[int(row["fixture"])]["kickoff_time"])
-    week_rows = defaultdict(list)
-    week_codes = defaultdict(set)
-    seen = set()
-    for row in rows:
-        gw = int(row["gw"])
-        fixture_id = int(row["fixture"])
-        key = (row["code"], fixture_id)
-        if key in seen:
-            raise ValueError(f"Duplicate latest forecast for player and fixture {key}.")
-        seen.add(key)
-        if datetime.fromisoformat(issued_at) >= datetime.fromisoformat(deadlines[gw]):
-            raise ValueError(f"Forecast for GW{gw} was issued after its gameweek deadline.")
-
-        fixture = fixtures[fixture_id]
-        club_id = players[int(row["element"])]["team"]
-        home = club_id == fixture["team_h"]
-        opponent_id = fixture["team_a"] if home else fixture["team_h"]
-        probability = float(row["p"])
-        if not 0.0 <= probability <= 1.0:
-            raise ValueError(f"Invalid probability for player and fixture {key}.")
-
-        horizon = int(row["horizon"])
-        team_news_row = match_news(
-            news.get(int(row["code"])), gw == next_gw, fixture["kickoff_time"], kickoffs[row["code"], gw]
-        )
-        week_codes[(gw, horizon)].add(row["code"])
-        week_rows[(gw, horizon)].append({
-            "name": featured[row["code"]]["full_name"],
-            "club": teams[club_id]["name"],
-            "position": featured[row["code"]]["position"],
-            "opponent": teams[opponent_id]["name"],
-            "venue": "Home" if home else "Away",
-            "probability": probability,
-            **team_news_row,
-        })
-
-    by_code = {str(player["code"]): player for player in bootstrap["elements"]}
-    for (gw, horizon), forecasts in week_rows.items():
-        forecasts.extend(
-            without_forecast(featured_row, by_code.get(code), gw, teams, fixtures)
-            for code, featured_row in featured.items()
-            if code not in week_codes[(gw, horizon)]
-        )
-
-    return {
-        "issuedAt": issued_at,
-        "snapshotAt": snapshot_at,
-        "teamNewsAt": team_news_at,
-        "modelVersion": rows[0]["model_version"],
-        "dataCoverage": data_coverage(issued_at, fixtures),
-        "gameweeks": [
-            {
-                "number": gw,
-                "horizon": horizon,
-                "isNext": gw == next_gw,
-                "deadline": deadlines[gw],
-                "forecasts": sorted(forecasts, key=week_order),
-            }
-            for (gw, horizon), forecasts in sorted(week_rows.items())
-        ],
-    }
-
-
-def live_record(featured):
-    """Compare the last next-gameweek forecast saved before each deadline with what happened."""
-    saved = {}
-    for row in csv_rows(ROOT / "forecasts/archive.csv"):
-        gw = int(row["gw"])
-        if gw < FIRST_LIVE_GW or row["horizon"] != "1" or row["issued_at"] >= row["deadline"]:
-            continue
-        key = (gw, int(row["element"]), int(row["fixture"]))
-        if key not in saved or row["issued_at"] > saved[key]["issued_at"]:
-            saved[key] = row
-
-    results = {}
-    for path in RESULTS.glob("gw*.json.gz"):
-        gw = int(path.name.split(".")[0][2:])
-        for player in read_gzip(path)["elements"]:
-            for match in player["explain"]:
-                stats = {item["identifier"]: item["value"] for item in match["stats"]}
-                results[gw, player["id"], match["fixture"]] = stats
-
-    weeks = {}
-    for key, row in saved.items():
-        stats = results.get(key, {})
-        if not stats.get("minutes"):
-            continue
-        week = weeks.setdefault(key[0], {
-            group: {"appearances": 0, "expected": 0.0, "scored": 0} for group in ("all", "featured")
-        })
-        for group in ("all", "featured") if row["code"] in featured else ("all",):
-            week[group]["appearances"] += 1
-            week[group]["expected"] += float(row["p"])
-            week[group]["scored"] += stats.get("goals_scored", 0) > 0
-
-    return [{"number": gw, **week} for gw, week in sorted(weeks.items())]
-
-
 def saved_evaluation(featured):
+    source = pub.read_csv(EVALUATION / "metrics.csv")
     metrics = {
         (row["model"], int(row["horizon"])): row
-        for row in csv_rows(EVALUATION / "metrics.csv")
+        for row in source
         if row["players"] == "all"
     }
     expected_rows = {(model, h) for model in ("forecast", "same_chance_for_all") for h in (1, 2, 3)}
@@ -342,19 +135,22 @@ def saved_evaluation(featured):
 
     player_rows = [
         {
-            "name": featured[row["code"]]["full_name"],
+            "name": featured[row["code"]]["full_name"], "code": row["code"],
             "appearances": int(row["apps"]),
             "scored": int(row["scored"]),
             "expected": float(row["expected"]),
         }
-        for row in csv_rows(EVALUATION / "players.csv")
+        for row in pub.read_csv(EVALUATION / "players.csv")
     ]
 
     return {
         "window": EVALUATION_WINDOW,
+        "matched": [{"horizon": int(r["horizon"]), "appearances": int(r["appearances"]),
+                     "logLoss": float(r["log_loss"]), "brier": float(r["brier"])}
+                    for r in source if r["players"] == "all_same_matches" and r["model"] == "forecast"],
         "featuredAppearances": sum(row["appearances"] for row in player_rows),
         "featuredScored": sum(row["scored"] for row in player_rows),
-        "featuredExpected": sum(row["expected"] for row in player_rows),
+        "featuredExpected": math.fsum(row["expected"] for row in player_rows),
         "players": player_rows,
         "horizons": [
             {
@@ -373,22 +169,270 @@ def saved_evaluation(featured):
     }
 
 
-def main():
-    players = csv_rows(ROOT / "data/featured/featured20.csv")
-    featured = {row["code"]: row for row in players}
-    data = {
-        "season": "2026–27",
-        "featuredCount": len(featured),
-        "pageviewWindow": players[0]["window"].split(".."),
-        "forecast": latest_forecasts(featured),
-        "liveRecord": live_record(featured),
-        "evaluation": saved_evaluation(featured),
+def news_player(flag):
+    if not flag:
+        return None
+    if "news" in flag:
+        return flag
+    parts = [flag.get("condition")]
+    if flag.get("returnDate"):
+        parts.append(("Suspended until " if flag["suspended"] else "Expected back ") + flag["returnDate"])
+    return {**flag, "status": "u" if flag.get("departed") else flag["status"],
+            "news": " - ".join(filter(None, parts))}
+
+
+def validate_issue(issue, rows):
+    if (issue["schema"] != pub.SCHEMA or issue["season"] != pub.SEASON or issue["cohort"] != pub.COHORT
+            or len(rows) != issue["rows"] or issue["cutoff"] != issue["deadlines"][str(issue["next"])]):
+        raise ValueError("Invalid publication context")
+    roles = {}
+    for role, members in issue["roles"].items():
+        club, position = role.split("-")
+        for element, code in members.items():
+            if element in roles:
+                raise ValueError("Duplicate player identity")
+            roles[element] = (str(code), int(club), position)
+    seen = set()
+    for row in rows:
+        gw, lead = int(row["gw"]), int(row["horizon"])
+        key = row["code"], row["fixture"]
+        code, team, _ = roles[row["element"]]
+        fixture = issue["fixtures"][row["fixture"]]
+        if key in seen or code != row["code"] or team not in (fixture["home"], fixture["away"]):
+            raise ValueError(f"Duplicate or mismatched player-fixture {key}")
+        if (row["deadline"] != issue["cutoff"] or issue["version"] != row["model_version"]
+                or gw != fixture["gw"] or lead not in (1, 2, 3) or gw != issue["next"] + lead - 1
+                or not all(0 < float(row[field]) < 1 for field in ("p", "p_base"))):
+            raise ValueError(f"Inconsistent forecast for {key}")
+        seen.add(key)
+    return roles
+
+
+def history_index(archive, issues, now):
+    batches = defaultdict(list)
+    for row in archive:
+        batches[row["issued_at"]].append(row)
+    if len(issues) != len(batches) or {i["issuedAt"] for i in issues} != batches.keys():
+        raise ValueError("Forecast and issue records diverge")
+    histories = defaultdict(lambda: defaultdict(list))
+    for issue in sorted(issues, key=lambda i: i["issuedAt"]):
+        stamp = issue["issuedAt"]
+        rows = batches[stamp]
+        roles = validate_issue(issue, rows)
+        finished = issue["completedAt"] or stamp
+        if stamp > finished or finished >= issue["cutoff"] or finished > now:
+            continue
+        for r in rows:
+            gw = int(r["gw"])
+            if gw < pub.FIRST_LIVE_GW:
+                continue
+            fx = issue["fixtures"][r["fixture"]]
+            if finished >= issue["deadlines"][r["gw"]] or (fx["kickoff"] and finished >= fx["kickoff"]):
+                continue
+            code, club, position = roles[r["element"]]
+            home = fx["home"] == club
+            histories[gw][code, r["fixture"]].append({
+                "issue": issue, "code": code, "element": r["element"], "fixture": r["fixture"],
+                "probability": float(r["p"]), "base": float(r["p_base"]), "horizon": int(r["horizon"]),
+                "position": position, "team": club, "club": issue["teams"][str(club)],
+                "opponent": issue["teams"][str(fx["away"] if home else fx["home"])],
+                "venue": "Home" if home else "Away", "kickoff": fx["kickoff"],
+                "issuedAt": stamp, "version": issue["version"],
+            })
+    return histories
+
+
+def pick(history, cutoff):
+    eligible = [r for r in history if (r["issue"]["completedAt"] or r["issuedAt"]) < cutoff]
+    # Never relabel a two- or three-week prediction as the final one-week issue.
+    return min(eligible[::-1], key=lambda r: r["horizon"], default=None)
+
+
+def outcome(row, result):
+    if not result:
+        return {"status": "pending"}
+    pair = f'{row["element"]}-{row["fixture"]}'
+    checked = result["matches"].get(pair)
+    if checked is None:
+        return {"status": "unresolved"}
+    code, minutes, scored = checked
+    if code != int(row["code"]) or minutes < 0 or scored not in (0, 1) or (scored and not minutes):
+        raise ValueError(f"Invalid outcome for {pair}")
+    return {"status": "scored" if scored else "played" if minutes else "absent", "minutes": minutes,
+            "corrected": any(pair in c["before"] for c in result["changes"])}
+
+
+def scores(played):
+    count = len(played)
+    record = {"appearances": count, "expected": math.fsum(r["probability"] for r in played),
+              "scored": sum(r["status"] == "scored" for r in played)}
+    for field in ("probability", "base"):
+        pairs = [(r[field], int(r["status"] == "scored")) for r in played]
+        if pairs:
+            record[field] = {
+                "brier": math.fsum((p - y) ** 2 for p, y in pairs) / count,
+                "logLoss": -math.fsum(math.log(p if y else 1 - p) for p, y in pairs) / count,
+            }
+    return record
+
+
+def current_fixture(row, gw, state):
+    current = state["fixtures"].get(row["fixture"])
+    frozen = row["issue"]["fixtures"][row["fixture"]]
+    if not current or current["gw"] != gw or any(current[k] != frozen[k] for k in ("home", "away")):
+        return False
+    return True
+
+
+def build_data(archive, issues, state, results, featured, now):
+    if state["season"] != pub.SEASON or state["schema"] != pub.SCHEMA:
+        raise ValueError("Invalid publication state")
+    history = history_index(archive, issues, now)
+    deadlines = state["deadlines"]
+    latest = max((h[-1]["issue"] for pairs in history.values() for h in pairs.values()),
+                 key=lambda i: i["issuedAt"])
+    observation = state["observation"]
+    # A forecast can arrive before the independent refresh. Prefer its own newer context.
+    if latest.get("observation") and latest["observation"]["observedAt"] > observation["observedAt"]:
+        observation = latest["observation"]
+        state = {**state, "fixtures": {**state["fixtures"], **latest["fixtures"]}}
+        deadlines = {**deadlines, **latest["deadlines"]}
+    next_gw = min((int(g) for g, d in deadlines.items() if d > now), default=None)
+    weeks, live, board, evaluated = [], [], [], []
+    counted = set()
+    for gw, pairs in sorted(history.items()):
+        deadline = deadlines[str(gw)]
+        locked = deadline <= now
+        result = results.get(gw) if locked else None
+        if result and (result["schema"] != pub.SCHEMA or result["season"] != pub.SEASON
+                       or result["gw"] != gw or not deadline <= result["checkedAt"] <= now):
+            raise ValueError(f"Invalid check for GW{gw}")
+        selected = [r for h in pairs.values() if (r := pick(h, deadline))]
+        if not selected:
+            continue
+        issue = max(selected, key=lambda r: r["issuedAt"])["issue"]
+        current = not locked and latest["next"] == next_gw and issue == latest and now < latest["cutoff"]
+        starts = defaultdict(list)
+        for r in selected:
+            if current_fixture(r, gw, state):
+                starts[r["code"]].append(state["fixtures"][r["fixture"]]["kickoff"])
+        rows, played = [], []
+        missing = 0
+        for row in selected:
+            code, fixture = row["code"], row["fixture"]
+            matches = current_fixture(row, gw, state)
+            checked = outcome(row, result) if matches else {"status": "moved"}
+            if row["horizon"] == 1 and result:
+                if checked["status"] == "unresolved":
+                    missing += 1
+                elif checked.get("minutes", 0) > 0:
+                    if (code, fixture) in counted:
+                        raise ValueError("Appearance counted twice")
+                    counted.add((code, fixture))
+                    played.append({**row, **checked})
+            if code not in featured:
+                continue
+            versions = pairs[code, fixture]
+            flag = observation["players"].get(code) if not locked else None
+            kickoff = state["fixtures"][fixture]["kickoff"] if matches else row["kickoff"]
+            news = match_news(news_player(flag), observation["next"] == gw, kickoff, starts[code])
+            if not locked and flag and row["team"] != flag["team"]:
+                news["availability"] = "departed"
+                news["news"] = "Club changed since this forecast"
+            if not locked and (not matches or (kickoff and kickoff <= now)):
+                news["availability"] = "no_forecast"
+            rows.append({
+                **{k: v for k, v in row.items() if k != "issue"}, **checked, **news,
+                "name": featured[code]["full_name"], "aliases": featured[code]["aliases"],
+                "gw": gw, "kickoff": kickoff, "originalKickoff": row["kickoff"],
+                "movedTo": state["fixtures"].get(fixture, {}).get("gw") if not matches else None,
+                "revisions": [{key: r[key] for key in ("issuedAt", "horizon", "probability", "version")}
+                              for r in versions if (r["issue"]["completedAt"] or r["issuedAt"]) < deadline],
+            })
+        record = None
+        if result and any(r["horizon"] == 1 for r in selected):
+            evaluated.extend(played)
+            record = {"number": gw, "all": scores(played),
+                      "featured": scores([r for r in played if r["code"] in featured]),
+                      "missing": missing, "checkedAt": result["checkedAt"],
+                      "changes": [{"at": c["at"], "count": len(c["before"])} for c in result["changes"]]}
+            live.append(record)
+        phase = "checked" if result else "locked" if locked else "upcoming" if current else "earlier"
+        week = {
+            "number": gw, "phase": phase, "deadline": deadline, "issuedAt": issue["issuedAt"],
+            "snapshotAt": issue["snapshotAt"], "exact": issue["exact"], "revision": issue["revision"],
+            "completedAt": issue["completedAt"], "dataCoverage": issue["coverage"], "record": record,
+            "horizon": gw - issue["next"] + 1, "isNext": gw == next_gw, "current": current,
+            "forecasts": sorted(rows, key=week_order), "version": issue["version"],
+            "fixtureCount": sum(f["gw"] == gw for f in issue["fixtures"].values()),
+            "issues": len({r["issuedAt"] for h in pairs.values() for r in h}),
+        }
+        weeks.append(week)
+        if current:
+            shown = [r for r in rows if r["issuedAt"] == latest["issuedAt"] and r["status"] != "moved"]
+            teams = {int(t): {"name": name} for t, name in latest["teams"].items()}
+            fixtures = {k: {"event": f["gw"], "team_h": f["home"], "team_a": f["away"]}
+                        for k, f in state["fixtures"].items()}
+            for code, player in featured.items():
+                if not any(r["code"] == code for r in shown):
+                    blank = without_forecast(player, observation["players"].get(code), gw, teams, fixtures)
+                    shown.append({**blank, "code": code, "aliases": player["aliases"]})
+            board.append({**week, "forecasts": sorted(shown, key=week_order)})
+    if not any(w["horizon"] == 1 and any(r["probability"] is not None for r in w["forecasts"]) for w in board):
+        board = []
+        for week in weeks:
+            if week["current"]:
+                week.update(current=False, phase="earlier")
+    # Freeze the original four-week pilot, then add each subsequent week by its second lead.
+    # Once a week has a history it never rolls off the archive.
+    published = [w["number"] for w in weeks if w["number"] >= 14 and w["forecasts"]
+                 and (w["number"] <= 17 or w["horizon"] <= 2 or w["phase"] in ("locked", "checked"))]
+    players = []
+    for code, slug in PILOT.items():
+        entries = [r for w in weeks for r in w["forecasts"] if r["code"] == code]
+        if len(entries) >= 2 and any(r.get("minutes") or len(r["revisions"]) > 1 for r in entries):
+            players.append({"slug": f"{slug}-{code}", "code": code, "name": featured[code]["full_name"]})
+    h1 = [r for r in archive if r["issued_at"] == latest["issuedAt"] and r["horizon"] == "1"]
+    deltas = [abs(float(r["p"]) - float(r["p_base"])) * 100 for r in h1]
+    return {
+        "season": pub.SEASON.replace("-", "–"), "seasonId": pub.SEASON, "featuredCount": len(featured),
+        "pageviewWindow": next(iter(featured.values()))["window"].split(".."),
+        "forecast": {"issuedAt": latest["issuedAt"], "snapshotAt": latest["snapshotAt"],
+                     "teamNewsAt": observation["observedAt"], "modelVersion": latest["version"],
+                     "dataCoverage": latest["coverage"], "gameweeks": board, "next": next_gw,
+                     "lastDeadline": max(deadlines.values()), "cutoff": latest["cutoff"]},
+        "weeks": weeks, "published": published, "players": players, "liveRecord": live,
+        "liveScores": scores(evaluated), "evaluation": saved_evaluation(featured),
+        "adjustment": {"gw": latest["next"], "count": len(deltas), "same": deltas.count(0),
+                       "mean": math.fsum(deltas) / len(deltas), "max": max(deltas)} if deltas else None,
     }
+
+
+def inputs():
+    featured = {}
+    for item in pub.read_csv(pub.FEATURED):
+        code = item["code"]
+        featured[code] = {**item, "full_name": NAMES.get(code, item["full_name"]),
+                          "aliases": " ".join([item["full_name"], item["title"], item["web_name"]])}
+    return (pub.read_csv(ROOT / "forecasts/archive.csv"), pub.load_issues(),
+            json.loads((pub.PUBLICATION / "latest.json").read_text()),
+            {int(p.stem[2:]): json.loads(p.read_text()) for p in (pub.PUBLICATION / "results").glob("gw*.json")},
+            featured)
+
+
+def publication_state(data):
+    # This fingerprint also changes at cutoff, even when no new data arrived.
+    payload = json.dumps(data, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
+    return hashlib.sha256(payload).hexdigest()
+
+
+def main():
+    data = build_data(*inputs(), pub.utc())
+    data["state"] = publication_state(data)
+    data["expires"] = min((w["deadline"] for w in data["weeks"] if w["phase"] in ("upcoming", "earlier")), default=None)
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote {OUTPUT.relative_to(ROOT)} for GW " + ", ".join(
-        str(week["number"]) for week in data["forecast"]["gameweeks"]
-    ))
+    OUTPUT.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    print("Exported", data["published"], "with", len(data["players"]), "player histories")
 
 
 if __name__ == "__main__":

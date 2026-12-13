@@ -1,0 +1,19 @@
+---
+import { availabilityNotes, percent, timestamp } from '../format.mjs';
+import { data, weekLink } from '../routes.mjs';
+const { row, week, profile = false } = Astro.props;
+const past = week.phase !== 'upcoming';
+const tied = week.forecasts.filter(r => r.probability === row.probability && r.status !== 'moved').length > 1;
+const highest = week.forecasts.every(r => r.status === 'moved' || r.probability <= row.probability);
+---
+{!past && row.availability !== 'available' && <aside class="flag-note"><Fragment set:html={availabilityNotes(row)} /></aside>}
+<p class="intro-copy answer">
+  In <a href={weekLink(week.number, profile ? row : null)}>GW{week.number}</a> of {data.season},
+  {`Will They Score? ${past ? 'gave' : 'gives'} ${row.name} a `}<strong>{percent(row.probability)}</strong> chance of scoring at least once
+  {row.venue === 'Home' ? ' at home' : ' away'} against {row.opponent} if he {past ? 'played' : 'plays'}.
+  {row.status === 'scored' && ' He scored.'}
+  {row.status === 'played' && ' He played without scoring.'}
+  {row.status === 'absent' && ' He did not play.'}
+  {!profile && !past && highest && ` That is the ${tied ? 'joint ' : ''}highest chance among the featured players.`}
+</p>
+<p class="muted">Forecast issued <Fragment set:html={timestamp(row.issuedAt)} /> · {row.club}</p>

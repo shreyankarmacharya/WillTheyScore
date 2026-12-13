@@ -1,0 +1,68 @@
+---
+import Page from '../components/Page.astro';
+import { archiveUrl, data, results, weekLink } from '../routes.mjs';
+import { REPO, integer, percent, threeDecimals, timestamp } from '../format.mjs';
+import { liveRecord } from '../render.mjs';
+const { liveScores, liveRecord: weeks, evaluation, adjustment } = data;
+const all = evaluation.horizons.find(h => h.horizon === 1);
+const recent = weeks.at(-1);
+const corrections = weeks.flatMap(w => w.changes.map(c => ({...c, number: w.number})));
+const pending = data.weeks.filter(w => w.phase === 'locked');
+---
+<Page page={results}>
+  <header class="detail-head">
+    <p class="season">{data.season} Premier League · One gameweek ahead</p>
+    <h1>Scorer forecast accuracy</h1>
+    {recent ? <p class="intro-copy">Across {integer(liveScores.appearances)} appearances in {weeks.length} checked gameweeks, the
+      model expected <strong>{liveScores.expected.toFixed(2)}</strong> scoring appearances. Players scored in <strong>{liveScores.scored}</strong>.</p>
+      : <p class="intro-copy">Waiting for checked results. The earlier backtest is shown separately.</p>}
+  </header>
+  {recent && <section class="detail-block results-record">
+    <h2>What happened on the pitch?</h2>
+    <Fragment set:html={liveRecord(data, true)} />
+    {pending.map(w => <p><a href={weekLink(w.number)}>GW{w.number}</a> is locked. Results are pending.</p>)}
+    {weeks.filter(w => w.missing).map(w => <p>GW{w.number} has {w.missing} unresolved results. These are excluded.</p>)}
+    <p>Only positive minutes count. Each player can score once for this comparison, even with a hat-trick. We add the unrounded probabilities for those who played. The featured group is part of the full sample.</p>
+    <p>Issues are dated by run start. Early rows were imported later, so these timestamps alone do not prove public availability before kickoff.</p>
+  </section>}
+  {liveScores.probability && <section class="detail-block">
+    <h2>Does the adjustment help?</h2>
+    <p>These are the same {integer(liveScores.appearances)} appearances before and after the recent-form adjustment. A small difference over a few rounds tells us little about long-term performance.</p>
+    <table class="data-table comparison">
+      <caption class="visually-hidden">Saved one-week scores on identical appearances</caption>
+      <thead><tr><th scope="col">Forecast</th><th scope="col">Brier score</th><th scope="col">Log loss</th></tr></thead>
+      <tbody>{[['Base', liveScores.base], ['Adjusted', liveScores.probability]].map(([label, metrics]) =>
+        <tr><th scope="row">{label}</th><td>{metrics.brier.toFixed(5)}</td><td>{metrics.logLoss.toFixed(5)}</td></tr>)}</tbody>
+    </table>
+    <p>Lower is better for both. The Brier score averages the squared difference between the probability and the outcome, either 0 or 1. Log loss averages the negative natural log of the probability assigned to what happened. Confident mistakes cost more.</p>
+    {adjustment && <p>In the GW{adjustment.gw} one-week issue from <Fragment set:html={timestamp(data.forecast.issuedAt)} />, {adjustment.same} of {adjustment.count} probabilities stayed the same at stored precision. The average absolute change was {adjustment.mean.toFixed(3)} percentage points. The largest was {adjustment.max.toFixed(2)}.</p>}
+  </section>}
+  <section class="detail-block">
+    <h2>Backtest · {evaluation.window}</h2>
+    <p>We replayed earlier gameweeks with the final fixture list and complete past results. Live forecasts may have less information. The saved record and backtest can cover the same matches. Keep the two samples separate.</p>
+    <table class="data-table comparison">
+      <caption class="visually-hidden">One-week backtest scoring rates among players who appeared</caption>
+      <thead><tr><th scope="col">Players</th><th scope="col">Played</th><th scope="col">Forecast</th><th scope="col">Actual</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">All</th><td>{integer(all.appearances)}</td><td>{percent(all.forecastRate)}</td><td>{percent(all.observedRate)}</td></tr>
+        <tr><th scope="row">Featured</th><td>{evaluation.featuredAppearances}</td><td>{percent(evaluation.featuredExpected / evaluation.featuredAppearances)}</td><td>{percent(evaluation.featuredScored / evaluation.featuredAppearances)}</td></tr>
+      </tbody>
+    </table>
+    <p>Across all players, log loss was {threeDecimals(all.logLoss)} against {threeDecimals(all.flatLogLoss)} for a flat {percent(all.flatRate)} chance. The model underestimated the {data.featuredCount} popular players, who were selected by Wikipedia views.</p>
+  </section>
+  <section class="detail-block">
+    <h2>How far ahead?</h2>
+    <p>For a fair comparison, these backtest results use only the {integer(evaluation.matched[0].appearances)} appearances covered at every lead.</p>
+    <table class="data-table comparison">
+      <caption class="visually-hidden">Matched backtest appearances by lead</caption>
+      <thead><tr><th scope="col">Weeks ahead</th><th scope="col">Brier score</th><th scope="col">Log loss</th></tr></thead>
+      <tbody>{evaluation.matched.map(r => <tr><th scope="row">{r.horizon}</th><td>{threeDecimals(r.brier)}</td><td>{threeDecimals(r.logLoss)}</td></tr>)}</tbody>
+    </table>
+    <p><a href={`${REPO}/blob/main/evaluation/metrics.csv`}>Backtest metrics</a> · <a href="/methodology/">Method and exclusions</a> · <a href={archiveUrl}>Gameweek archive</a></p>
+  </section>
+  <section class="detail-block" id="corrections">
+    <h2>Correction log</h2>
+    {!corrections.length && <p>No corrections recorded.</p>}
+    {corrections.map(c => <p><a href={weekLink(c.number)}>GW{c.number}</a> · {c.count} updates on <Fragment set:html={timestamp(c.at)} /></p>)}
+  </section>
+</Page>

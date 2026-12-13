@@ -1,4 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "bash scripts/fetch_fpl_inputs.sh && python3 scripts/export_data.py && npm run build"
+  "buildCommand": "npm run build",
+  "trailingSlash": true,
+  "redirects": [
+    { "source": "/index.html", "destination": "/", "permanent": true },
+    { "source": "/:path+/index.html", "destination": "/:path+/", "permanent": true },
+    { "source": "/:path+//", "destination": "/:path+/", "permanent": true }
+  ]
 }

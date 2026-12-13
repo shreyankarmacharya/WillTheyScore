@@ -6,7 +6,7 @@ const status = document.querySelector('[data-search-status]');
 let activePanel;
 
 function normalized(text) {
-  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replaceAll('ø', 'o').replace(/\s+/g, ' ').trim();
 }
 
 function filterPlayers() {
@@ -36,6 +36,22 @@ if (weekButtons.length > 0) {
     button.addEventListener('click', () => selectWeek(button));
   }
   search.addEventListener('input', filterPlayers);
+  function openFragment() {
+    const button = weekButtons.find(b => '#' + b.getAttribute('aria-controls') === location.hash);
+    if (button) {
+      selectWeek(button);
+      activePanel.scrollIntoView();
+    }
+  }
   selectWeek(weekButtons[0]);
+  openFragment();
+  window.addEventListener('hashchange', openFragment);
+  const board = document.querySelector('[data-cutoff]');
+  const expiry = board.querySelector('[data-expiry]');
+  function checkDeadline() {
+    expiry.hidden = Date.now() < Date.parse(board.dataset.cutoff);
+  }
+  checkDeadline();
+  setInterval(checkDeadline, 60000);
   toolbar.hidden = false;
 }

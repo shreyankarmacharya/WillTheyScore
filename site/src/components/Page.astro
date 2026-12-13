@@ -1,0 +1,84 @@
+---
+import { archive, data, home, method, results } from '../routes.mjs';
+import { REPO } from '../format.mjs';
+import styles from '../styles.css?raw';
+import controls from '../controls.js?raw';
+
+const { page } = Astro.props;
+const root = page.kind === 'home';
+const crumbs = [home, ...(page.kind === 'week' ? [archive] : []), page];
+const absolute = path => new URL(path, Astro.site).href;
+const canonical = absolute(page.url);
+const website = { '@type': 'WebSite', '@id': absolute('/#website'), name: 'Will They Score?', url: absolute('/') };
+const document = {
+  '@type': 'WebPage', '@id': canonical + '#page', name: page.title, url: canonical,
+  description: page.description, isPartOf: {'@id': website['@id']},
+  ...(page.player && { about: { '@type': 'Person', '@id': canonical + '#player', name: page.player.name } }),
+};
+const schema = {
+  '@context': 'https://schema.org', '@graph': [document, root ? website : {
+    '@type': 'BreadcrumbList',
+    itemListElement: crumbs.map((c, index) => ({
+      '@type': 'ListItem', position: index + 1, name: c.label, item: absolute(c.url),
+    })),
+  }],
+};
+const preview = import.meta.env.VERCEL_ENV === 'preview';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{page.title}</title>
+    <meta name="description" content={page.description} />
+    {preview && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/png" sizes="180x180" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Will They Score?" />
+    <meta property="og:title" content={page.title} />
+    <meta property="og:description" content={page.description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={absolute('/preview.png')} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Will They Score? Premier League scoring forecasts" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={page.title} />
+    <meta name="twitter:description" content={page.description} />
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(schema).replaceAll('<', '\\u003c')} />
+    <style is:inline set:html={styles} />
+  </head>
+  <body>
+    <a class="skip-link" href={root ? '#forecasts' : '#content'}>Skip to {root ? 'the forecasts' : 'content'}</a>
+    <header class="site-header">
+      <div class="shell header-inner">
+        <a class="wordmark" href="/#forecasts">Will They Score?</a>
+        <nav class="site-nav" aria-label="Main navigation">
+          {[home, results, method, archive].map(item => (
+            <a href={item === home ? '/#forecasts' : item.url} aria-current={page.url === item.url ? 'page' : undefined}>
+              {item === archive ? 'Archive' : item.label}
+            </a>
+          ))}
+        </nav>
+      </div>
+    </header>
+    <main id="content" class:list={['shell', !root && 'detail']}>
+      {!root && <nav class="crumbs" aria-label="Breadcrumb">
+        {crumbs.map((c, i) => i === crumbs.length - 1 ? <span aria-current="page">{c.label}</span> : <a href={c.url}>{c.label}</a>)}
+      </nav>}
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="shell footer-inner">
+        <span>Will They Score?</span>
+        <p>Unofficial, non-commercial project. Fantasy Premier League data © The Premier League. Historical data from the vaastav FPL archive and football-data.co.uk.</p>
+        <a href={archive.url}>{data.season} archive</a>
+        <a href={REPO}>Project repository</a>
+      </div>
+    </footer>
+    {root && <script is:inline set:html={controls} />}
+  </body>
+</html>

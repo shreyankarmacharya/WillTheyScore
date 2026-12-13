@@ -1,51 +1,11 @@
-const REPO = 'https://github.com/shreyankarmacharya/WillTheyScore';
+import { REPO, escapeHtml, percent, integer, date, timestamp, threeDecimals,
+  availabilityNotes, noFigure, gameweekList, playerName, meter, tickLabels } from './format.mjs';
+import { weekUrl, weekLink, archiveUrl } from './routes.mjs';
 
-const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => entities[character]);
-const percent = (value) => `${(value * 100).toFixed(1)}%`;
-const integer = (value) => value.toLocaleString('en-GB');
-const probabilityTicks = [0, 25, 50, 75, 100];
-const tickMarks = probabilityTicks.map(() => '<span></span>').join('');
-const tickLabels = probabilityTicks.map((tick) => `<span>${tick}%</span>`).join('');
-
-const dateTime = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-  timeZone: 'UTC', hourCycle: 'h23',
-});
-const date = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
-});
-
-function timestamp(value) {
-  return `<time datetime="${escapeHtml(value)}">${dateTime.format(new Date(value))} UTC</time>`;
-}
-
-const wholePercent = (value) => `${Math.round(value * 100)}%`;
-const threeDecimals = (value) => value.toFixed(3);
-// FPL's percentage is for its next gameweek only, so it is shown in its own tag and cut from the news.
-const newsLine = (news) => news
-  .replace(/ - \d+% chance of playing/i, '')
-  .replace(/Expected back (\d{1,2} [A-Z][a-z]{2})/, 'FPL expects a return on $1')
-  .replace(/ - /g, ', ');
-const noFigure = ['departed', 'no_match', 'no_forecast'];
-const gameweekList = (numbers) => numbers.length > 1 ? `gameweeks ${numbers.slice(0, -1).join(', ')} and ${numbers.at(-1)}` : `gameweek ${numbers[0]}`;
-
-function availabilityNotes(row) {
-  const out = row.availability === 'out' || row.availability === 'departed';
-  let flag = '';
-  if (row.availability === 'departed') flag = /has (joined|departed|returned)/i.test(row.news) ? 'Left the club' : 'FPL: unavailable';
-  else if (row.chanceOfPlaying != null && row.chanceOfPlaying < 100) flag = `FPL: ${row.chanceOfPlaying}% to play`;
-  else if (out) flag = 'FPL: unavailable';
-  const tag = flag ? `<span class="player-flag"><span class="status-tag${out ? ' status-out' : ''}">${flag}</span></span>` : '';
-  const source = row.availability === 'unconfirmed' ? 'Latest news: ' : '';
-  const news = row.news
-    ? `<span class="player-news${out ? ' news-out' : ''}">${source}${escapeHtml(newsLine(row.news))}</span>`
-    : '';
-  return `${tag}${news}`;
-}
+const clubs = { 'Man City': 'Manchester City', 'Man Utd': 'Manchester United Man United', Spurs: 'Tottenham Hotspur' };
 
 function forecastRow(row) {
-  const search = escapeHtml(`${row.name} ${row.club}`);
+  const search = escapeHtml(`${row.name} ${row.aliases} ${row.club} ${clubs[row.club] || ''}`);
   const empty = noFigure.includes(row.availability);
   const muted = empty || row.availability === 'out';
   const value = empty ? '' : percent(row.probability);
@@ -57,19 +17,17 @@ function forecastRow(row) {
   const opponent = row.opponent
     ? `<span class="opponent">${escapeHtml(row.opponent)}</span><span class="venue">${escapeHtml(row.venue)}</span>`
     : `<span class="venue">${reason}</span>`;
-  return `<tr data-player="${search}"${muted ? ' data-out' : ''}>
+  const identity = empty ? '' : ` data-forecast="${row.gw}-${row.code}-${row.fixture}"`;
+  return `<tr data-player="${search}"${identity}${muted ? ' data-out' : ''}>
     <th scope="row">
-      <span class="player-name">${escapeHtml(row.name)}</span>
+      <span class="player-name">${playerName(row)}</span>
       <span class="player-meta">${escapeHtml(row.club)} <span aria-hidden="true">·</span> ${escapeHtml(row.position)}</span>
       ${availabilityNotes(row)}
     </th>
     <td>${opponent}</td>
     <td class="chance-column">
       <div class="probability">
-        <span class="chance-meter" aria-hidden="true"${muted ? '' : ` style="--probability:${value}"`}>
-          <span class="chance-ticks">${tickMarks}</span>
-          ${muted ? '' : '<span class="chance-fill"></span>\n          <span class="chance-mark"></span>'}
-        </span>
+        ${meter(row, muted)}
         ${figure}
       </div>
     </td>
@@ -87,6 +45,7 @@ function forecastPanel(week) {
       <div class="week-context">
         <h2 id="gw-title-${week.number}">Gameweek ${week.number}</h2>
         <p>FPL deadline ${timestamp(week.deadline)}</p>
+        ${weekUrl(week.number) ? `<a class="full-week" href="${weekUrl(week.number)}">Full gameweek <span aria-hidden="true">→</span></a>` : ''}
       </div>
       <p class="horizon">${lead}${week.horizon > 1 ? '<span> · Lower confidence</span>' : ''}</p>
     </div>
@@ -111,19 +70,19 @@ function forecastPanel(week) {
   </section>`;
 }
 
-function coverageLines(coverage) {
+export function coverageLines(coverage) {
   if (!coverage) return '';
   const extra = coverage.extraMatches
     ? ` and ${coverage.extraMatches} later ${coverage.extraMatches === 1 ? 'match' : 'matches'}`
     : '';
   const notes = [];
   if (coverage.missingGws.length && !coverage.extraMatches) notes.push(`Results from ${gameweekList(coverage.missingGws)} were not in yet.`);
-  if (coverage.shotsMissingGws.length > 1) notes.push(`Shot figures for ${gameweekList(coverage.shotsMissingGws)} are missing.`);
+  if (coverage.shotsMissingGws.length) notes.push(`Shot figures for ${gameweekList(coverage.shotsMissingGws)} are missing.`);
   return `<dt>Uses results up to</dt>
         <dd>Gameweek ${coverage.throughGw}${extra}</dd>${notes.map((note) => `\n        <dd class="coverage-note">${note}</dd>`).join('')}`;
 }
 
-function forecastSection(data) {
+export function forecastSection(data) {
   const { forecast, featuredCount } = data;
   const weeks = forecast.gameweeks;
   return `<section id="forecasts" class="forecast-section" aria-labelledby="forecast-title">
@@ -139,7 +98,11 @@ function forecastSection(data) {
         ${coverageLines(forecast.dataCoverage)}
       </dl>
     </header>
-    <div class="forecast-board">
+    ${!weeks.length ? `<div class="forecast-board waiting">
+      <h2>${forecast.next ? 'Awaiting next forecast' : 'Season complete'}</h2>
+      <p>The last forecast closed at ${timestamp(forecast.cutoff)}. <a href="${archiveUrl}">See the archive and results</a>.</p>
+    </div>` : `<div class="forecast-board" data-cutoff="${escapeHtml(forecast.cutoff)}">
+      <p class="expiry" data-expiry hidden>This issue has closed. <a href="${archiveUrl}">Check the archive for results</a>.</p>
       <div class="board-toolbar" data-toolbar hidden>
         <div class="gameweeks" role="group" aria-label="Select a gameweek">
           ${weeks.map((week, index) => `<button type="button" data-select-week="${week.number}" aria-controls="gw-${week.number}" aria-pressed="${index === 0}">GW${week.number}</button>`).join('\n')}
@@ -151,50 +114,51 @@ function forecastSection(data) {
       </div>
       <p class="visually-hidden" data-search-status aria-live="polite"></p>
       ${weeks.map(forecastPanel).join('\n')}
-      <p class="board-note">Each row is one player and one match. “If they play” means at least a minute on the pitch. Team news from FPL as of ${timestamp(forecast.teamNewsAt)}.</p>
-    </div>
+      <p class="board-note">Each row is one player and one match. “If they play” means at least a minute on the pitch. Team news from FPL as of ${timestamp(forecast.teamNewsAt, true)}.</p>
+    </div>`}
   </section>`;
 }
 
 function playerResultRow(row) {
   return `<tr>
-    <th scope="row">${escapeHtml(row.name)}</th>
+    <th scope="row">${playerName(row)}</th>
     <td>${integer(row.appearances)}</td>
     <td>${row.expected.toFixed(1)}</td>
     <td>${integer(row.scored)}</td>
   </tr>`;
 }
 
-function liveRecord(data) {
+export function liveRecord(data, detailed = false) {
   const weeks = data.liveRecord;
   if (!weeks.length) return '';
   const total = (group, field) => weeks.reduce((sum, week) => sum + week[group][field], 0);
   const cells = (value) => ['all', 'featured'].map((group) =>
-    `<td>${integer(value(group, 'appearances'))}</td><td>${value(group, 'expected').toFixed(1)}</td><td>${integer(value(group, 'scored'))}</td>`).join('');
+    `<td>${integer(value(group, 'appearances'))}</td><td>${value(group, 'expected').toFixed(2)}</td><td>${integer(value(group, 'scored'))}</td>`).join('');
   const early = weeks.length < 6 ? ' It is still early, so expect gaps between the two.' : '';
   const columns = '<th scope="col">Played</th><th scope="col">Forecast</th><th scope="col">Actual</th>';
   return `<section class="live-record" aria-labelledby="live-title">
-      <h3 id="live-title" class="results-subtitle">Live forecasts</h3>
+      <h3 id="live-title" class="results-subtitle">Saved forecasts</h3>
       <p>“Forecast” is the expected number of scorers among those who played, and “Actual” is how many scored.${early}</p>
       <div class="evaluation-scroll" tabindex="0" role="region" aria-label="Live forecasts by gameweek">
         <table class="data-table record-table">
+          <caption class="visually-hidden">One-week scoring forecasts and actual scoring appearances</caption>
           <thead>
-            <tr><th scope="col" rowspan="2">Week</th><th scope="colgroup" colspan="3">All midfielders and forwards</th><th scope="colgroup" colspan="3">The ${data.featuredCount} on this page</th></tr>
+            <tr><th scope="col" rowspan="2">Week</th><th scope="colgroup" colspan="3">All midfielders and forwards</th><th scope="colgroup" colspan="3">Featured ${data.featuredCount}</th></tr>
             <tr>${columns}${columns}</tr>
           </thead>
-          <tbody>${weeks.map((week) => `<tr><th scope="row">GW${week.number}</th>${cells((group, field) => week[group][field])}</tr>`).join('\n')}</tbody>
+          <tbody>${weeks.map((week) => `<tr id="record-${week.number}"><th scope="row"><a href="${weekLink(week.number)}">GW${week.number}</a></th>${cells((group, field) => week[group][field])}</tr>`).join('\n')}</tbody>
           <tfoot><tr><th scope="row">Total</th>${cells(total)}</tr></tfoot>
         </table>
       </div>
-      <p class="section-source">Updates after each gameweek. <a href="${REPO}/blob/main/forecasts/archive.csv">See every saved forecast on GitHub</a></p>
+      <p class="section-source">${detailed ? '' : '<a href="/results/">Full results and accuracy measures</a> · '}<a href="${REPO}/blob/main/forecasts/archive.csv">See every saved forecast on GitHub</a></p>
     </section>`;
 }
 
-function evaluationSection(data) {
+export function evaluationSection(data) {
   const evaluation = data.evaluation;
   const nextWeek = evaluation.horizons.find((row) => row.horizon === 1);
   const comparison = nextWeek.logLoss < nextWeek.flatLogLoss
-    ? `, and more accurate than giving every player the same ${wholePercent(nextWeek.flatRate)} chance (log loss ${threeDecimals(nextWeek.logLoss)} vs. ${threeDecimals(nextWeek.flatLogLoss)}, where lower is better)`
+    ? `, and more accurate than giving every player the same ${percent(nextWeek.flatRate)} chance (log loss ${threeDecimals(nextWeek.logLoss)} vs. ${threeDecimals(nextWeek.flatLogLoss)}, where lower is better)`
     : '';
   const featuredForecast = evaluation.featuredExpected / evaluation.featuredAppearances;
   const featuredActual = evaluation.featuredScored / evaluation.featuredAppearances;
@@ -202,20 +166,20 @@ function evaluationSection(data) {
   return `<section id="results" class="content-section" aria-labelledby="results-title">
     <header class="section-heading">
       <h2 id="results-title">How accurate has it been?</h2>
-      <p>These are forecasts made one gameweek ahead. Live forecasts were saved before the deadline.</p>
+      <p>These are forecasts made one gameweek ahead. Saved forecasts and the retrospective test are reported separately.</p>
     </header>
     ${liveRecord(data)}
     <section aria-labelledby="backtest-title">
       <h3 id="backtest-title" class="results-subtitle backtest-title">Backtest · ${escapeHtml(evaluation.window)}</h3>
       <div class="backtest-intro">
-        <p>I started publishing forecasts partway through this season. As I wanted to test the model on more matches, I went back to gameweeks ${escapeHtml(evaluation.window.replace('GW', ''))} and had it forecast them as if they had not been played yet. It could not see the results of those already played matches. I then compared its forecasts with what really happened. That is what a backtest is.</p>
+        <p>I replayed the first part of the season using results available before each match. This backtest had a complete fixture list and up-to-date results, an advantage over live forecasts.</p>
       </div>
     </section>
     <section class="groups" aria-labelledby="groups-title">
       <h3 id="groups-title" class="results-subtitle backtest-title">All players vs. the ${data.featuredCount} on this page</h3>
       <div class="backtest-intro">
         <p>The model was tested on every Premier League midfielder and forward, not just the ${data.featuredCount} shown on this page. Across all of them, its forecasts were close to what happened${comparison}.</p>
-        <p>The ${data.featuredCount} featured players were chosen by Wikipedia page views. That is a limitation: they are not a representative sample, and the model ${direction} how often they scored. One likely reason, which I haven’t tested, is that players who are scoring get looked up more.</p>
+        <p>The ${data.featuredCount} featured players were chosen by Wikipedia page views. They are an unusual sample. The model ${direction} how often they scored. One likely reason, which I haven’t tested, is that players who are scoring get looked up more.</p>
       </div>
       <div class="result-grid">
         <section class="all-result" aria-labelledby="all-title">
@@ -249,7 +213,7 @@ function evaluationSection(data) {
   </section>`;
 }
 
-function methodSection(data) {
+export function methodSection(data) {
   const [start, end] = data.pageviewWindow.map((value) => date.format(new Date(value)));
   return `<section id="method" class="content-section" aria-labelledby="method-title">
     <header class="section-heading">
@@ -277,62 +241,10 @@ function methodSection(data) {
       </section>
       <section>
         <h3>Made before the matches</h3>
-        <p>Every forecast is saved publicly with the time it was made, and old ones are never changed. The one that counts is the last one before the gameweek deadline.</p>
-        <p>The ${data.featuredCount} players were picked by how often their Wikipedia pages were viewed from ${start} to ${end}. Fixtures and team news come from FPL, fetched ${timestamp(data.forecast.snapshotAt)}.</p>
-        <p><a href="${REPO}/blob/main/forecasts/archive.csv">See every forecast</a></p>
+        <p>Each issue records when the forecast run started. We evaluate the last eligible one-week forecast for each match.</p>
+        <p>The ${data.featuredCount} players were picked by how often their Wikipedia pages were viewed from ${start} to ${end}. Fixtures and availability come from FPL.</p>
+        <p><a href="${REPO}/blob/main/forecasts/archive.csv">See every forecast</a> · <a href="/methodology/">Read the methodology</a></p>
       </section>
     </div>
   </section>`;
-}
-
-export function renderSite(data, { styles, controls, siteUrl }) {
-  const description = `The chance that each of ${data.featuredCount} popular Premier League players scores in their next matches.`;
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="${description}" />
-  <title>Premier League scoring forecasts | Will They Score?</title>
-  <link rel="icon" type="image/png" sizes="180x180" href="icon.png" />
-  <link rel="apple-touch-icon" href="icon.png" />
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Will They Score?" />
-  <meta property="og:title" content="Will They Score? Premier League scoring forecasts" />
-  <meta property="og:description" content="${description}" />
-  <meta property="og:url" content="${escapeHtml(siteUrl)}" />
-  <meta property="og:image" content="${escapeHtml(new URL('preview.png', siteUrl))}" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Will They Score? Premier League scoring forecasts" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <style>${styles}</style>
-</head>
-<body>
-  <a class="skip-link" href="#forecasts">Skip to the forecasts</a>
-  <header class="site-header">
-    <div class="shell header-inner">
-      <a class="wordmark" href="#forecasts">Will They Score?</a>
-      <nav class="site-nav" aria-label="Main navigation">
-        <a href="#forecasts">Forecasts</a>
-        <a href="#results">Results</a>
-        <a href="#method">How it works</a>
-      </nav>
-    </div>
-  </header>
-  <main class="shell">
-    ${forecastSection(data)}
-    ${evaluationSection(data)}
-    ${methodSection(data)}
-  </main>
-  <footer class="site-footer">
-    <div class="shell footer-inner">
-      <span>Will They Score?</span>
-      <p>Fantasy Premier League data © The Premier League. Historical data from the vaastav Fantasy Premier League archive and football-data.co.uk.</p>
-      <a href="${REPO}">Project repository</a>
-    </div>
-  </footer>
-  <script>${controls}</script>
-</body>
-</html>`;
 }

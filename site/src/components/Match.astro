@@ -1,0 +1,69 @@
+---
+import { data, rowId, weekLink, weekUrl } from '../routes.mjs';
+import { availabilityNotes, lead, meter, outcome, percent, playerName, timestamp } from '../format.mjs';
+const { row, week, profile = false } = Astro.props;
+const { revisions, horizon, gw, fixture } = row;
+const grouped = [];
+for (const rev of revisions) {
+  const last = grouped.at(-1);
+  if (last && last.probability === rev.probability && last.version === rev.version && last.horizon === rev.horizon) {
+    last.times.push(rev.issuedAt);
+  } else grouped.push({...rev, times: [rev.issuedAt]});
+}
+const hasVersions = new Set(revisions.map(r => r.version)).size > 1;
+const firstLead = revisions.filter(r => r.horizon === revisions[0].horizon).at(-1);
+const change = (row.probability - firstLead.probability) * 100;
+const comparable = !hasVersions && firstLead.horizon !== horizon;
+const moved = row.status === 'moved';
+const past = !week.current || moved;
+const replacement = moved && data.weeks.find(w => w.number === row.movedTo && w.forecasts.some(r => r.fixture === fixture && r.code === row.code));
+---
+<article class="match-row" data-forecast={`${gw}-${row.code}-${fixture}`} id={profile ? `gw-${gw}-f-${fixture}` : rowId(row)}>
+  <div class="match-top">
+    <div class="match-person">
+      {profile ? <a href={weekLink(gw, row)}>GW{gw}</a> : <Fragment set:html={playerName(row)} />}
+      <span class="player-meta">{row.club} · {row.position}</span>
+      {!past && <Fragment set:html={availabilityNotes(row)} />}
+    </div>
+    <div class="match-other">
+      {row.opponent}
+      <span class="player-meta">{row.venue}</span>
+    </div>
+    <div class="probability">
+      <Fragment set:html={meter(row, moved || row.availability === 'out')} />
+      <span class="probability-value">{percent(row.probability)}<span class="if-play"> if he {past ? 'played' : 'plays'}</span></span>
+    </div>
+    <div class="match-state">
+      {past ? <span class:list={['result-label', row.status]}>{week.phase === 'earlier' && !moved ? 'Earlier forecast' : outcome[row.status]}{row.corrected && ' · Corrected'}</span>
+        : <span>{lead(horizon)}</span>}
+      {row.minutes > 0 && <span class="player-meta">{row.minutes} min</span>}
+      {!past && horizon > 1 && <span class="player-meta">Lower confidence</span>}
+      {past && horizon > 1 && <span class="player-meta">{lead(horizon)}{week.phase !== 'earlier' && ' · Excluded'}</span>}
+      {replacement && <a href={weekLink(replacement.number, row)}>Moved to GW{replacement.number}</a>}
+    </div>
+  </div>
+  <div class="match-foot">
+    <details>
+      <summary>Forecast history ({revisions.length})<span class="visually-hidden"> for {row.name} in GW{gw} against {row.opponent}</span></summary>
+      <div class="revision-body">
+        {comparable && <p>From the last {firstLead.horizon}-week forecast to the last {horizon}-week forecast, the chance
+          {Math.abs(change) < 0.05 ? ' changed by less than 0.1 percentage points.' :
+          ` ${change > 0 ? 'rose' : 'fell'} by ${Math.abs(change).toFixed(1)} percentage points.`} Each lead uses a separate model.</p>}
+        {hasVersions && <p>These issues span different model versions. Their changes are not directly comparable.</p>}
+        <table class="data-table">
+          <caption class="visually-hidden">Forecast history for {row.name}, GW{gw} against {row.opponent}</caption>
+          <thead><tr><th scope="col">Issued</th><th scope="col">Weeks ahead</th><th scope="col">If he plays</th></tr></thead>
+          <tbody>{grouped.map(g => <tr>
+            <th scope="row">{g.times.map(t => <span class="issue-time" set:html={timestamp(t)} />)}
+              {hasVersions && <span class="player-meta">{g.version}</span>}</th>
+            <td>{g.horizon}</td><td>{percent(g.probability)}</td>
+          </tr>)}</tbody>
+        </table>
+        {row.kickoff !== row.originalKickoff && row.originalKickoff && <p>Kickoff at issue <Fragment set:html={timestamp(row.originalKickoff)} /></p>}
+        {profile && weekUrl(gw) && <a href={weekLink(gw, row)}>See this match in GW{gw} →</a>}
+        {!profile && <a href={`#${rowId(row)}`}>Link to this forecast</a>}
+      </div>
+    </details>
+    {profile && <span class="fixture-time">{week.exact ? '' : 'Reconstructed · '}{row.kickoff ? <Fragment set:html={timestamp(row.kickoff)} /> : 'Kickoff to be confirmed'}</span>}
+  </div>
+</article>

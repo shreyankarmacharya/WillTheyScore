@@ -1,9 +1,10 @@
 ---
-import data from '../data/site.json';
-import styles from '../styles.css?raw';
-import controls from '../controls.js?raw';
-import { renderSite } from '../render.mjs';
-
-const html = renderSite(data, { styles, controls, siteUrl: Astro.site });
+import Page from '../components/Page.astro';
+import { data, home } from '../routes.mjs';
+import { forecastSection, evaluationSection, methodSection } from '../render.mjs';
 ---
-<Fragment set:html={html} />
+<Page page={home}>
+  <Fragment set:html={forecastSection(data)} />
+  <Fragment set:html={evaluationSection(data)} />
+  <Fragment set:html={methodSection(data)} />
+</Page>

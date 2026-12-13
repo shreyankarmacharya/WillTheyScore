@@ -65,6 +65,12 @@ def main() -> int:
     home["HomeTeam"] = [nm.get((s, i)) for s, i in zip(home["season"], home["home_id"])]
     home["AwayTeam"] = [nm.get((s, i)) for s, i in zip(home["season"], home["away_id"])]
 
+    required = {f"E0_{s[2:4]}{s[5:]}.csv" for s in rows["season"].unique() if s != LIVE_SEASON}
+    missing = sorted(name for name in required if not (FD / name).is_file())
+    if missing:
+        print("Missing cached historical Football-Data inputs:", *missing, file=sys.stderr)
+        return 1
+
     failures, report, joined = [], [], []
     for f in sorted(FD.glob("E0_*.csv")):
         y = f.stem.split("_")[1]

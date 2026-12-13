@@ -1,0 +1,33 @@
+---
+import Page from '../../components/Page.astro';
+import Match from '../../components/Match.astro';
+import Answer from '../../components/Answer.astro';
+import { archiveUrl, data, paths } from '../../routes.mjs';
+import { timestamp } from '../../format.mjs';
+export function getStaticPaths() { return paths('player'); }
+const { page } = Astro.props;
+const { player } = page;
+const entries = data.weeks.flatMap(week => week.forecasts.filter(r => r.code === player.code).map(row => ({week, row})));
+const upcoming = entries.filter(e => e.week.current && e.row.status !== 'moved' && e.row.issuedAt === data.forecast.issuedAt);
+const past = entries.filter(e => !upcoming.includes(e)).reverse();
+const next = upcoming.find(e => !['departed', 'no_forecast'].includes(e.row.availability));
+---
+<Page page={page}>
+  <header class="detail-head">
+    <p class="season">{data.season} Premier League · Scoring chances</p>
+    <h1>{player.name}</h1>
+    {next ? <Answer {...next} profile /> : <p class="intro-copy">No current forecast for {player.name}. Last issue <Fragment set:html={timestamp(entries.at(-1).row.issuedAt)} />. <a href="/#forecasts">See the board</a>.</p>}
+  </header>
+  {upcoming.length > 0 && <section class="detail-block">
+    <h2>Upcoming matches</h2>
+    <p>FPL availability as of <Fragment set:html={timestamp(data.forecast.teamNewsAt, true)} />. Open each match’s history to see earlier estimates.</p>
+    <div class="match-list">{upcoming.map(entry => <Match {...entry} profile />)}</div>
+  </section>}
+  {past.length > 0 && <section class="detail-block">
+    <h2>Forecast history</h2>
+    <p>Each result counts once if he played, even when he scored more than one goal. A few appearances tell us little about accuracy.</p>
+    <div class="match-list">{past.map(entry => <Match {...entry} profile />)}</div>
+  </section>}
+  <p class="section-source">Match times are in UTC. Reconstructed labels use compatible FPL snapshots. The probabilities come from the saved issues.</p>
+  <nav class="related" aria-label="More forecasts"><a href="/#forecasts">All featured players</a><a href={archiveUrl}>Season archive</a><a href="/methodology/">How it works</a></nav>
+</Page>
