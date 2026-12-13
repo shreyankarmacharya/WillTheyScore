@@ -1,5 +1,4 @@
 const REPO = 'https://github.com/shreyankarmacharya/WillTheyScore';
-const SITE_URL = 'https://shreyankarmacharya.github.io/WillTheyScore/';
 
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => entities[character]);
@@ -286,7 +285,7 @@ function methodSection(data) {
   </section>`;
 }
 
-export function renderSite(data, { styles, controls }) {
+export function renderSite(data, { styles, controls, siteUrl }) {
   const description = `The chance that each of ${data.featuredCount} popular Premier League players scores in their next matches.`;
   return `<!doctype html>
 <html lang="en">
@@ -301,8 +300,8 @@ export function renderSite(data, { styles, controls }) {
   <meta property="og:site_name" content="Will They Score?" />
   <meta property="og:title" content="Will They Score? Premier League scoring forecasts" />
   <meta property="og:description" content="${description}" />
-  <meta property="og:url" content="${SITE_URL}" />
-  <meta property="og:image" content="${SITE_URL}preview.png" />
+  <meta property="og:url" content="${escapeHtml(siteUrl)}" />
+  <meta property="og:image" content="${escapeHtml(new URL('preview.png', siteUrl))}" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Will They Score? Premier League scoring forecasts" />

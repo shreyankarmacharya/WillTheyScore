@@ -4,6 +4,6 @@ import styles from '../styles.css?raw';
 import controls from '../controls.js?raw';
 import { renderSite } from '../render.mjs';
 
-const html = renderSite(data, { styles, controls });
+const html = renderSite(data, { styles, controls, siteUrl: Astro.site });
 ---
 <Fragment set:html={html} />

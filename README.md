@@ -1,6 +1,6 @@
 # Will They Score?
 
-**[See the forecasts](https://shreyankarmacharya.github.io/WillTheyScore/)**
+**[See the forecasts](https://will-they-score.vercel.app/)**
 
 The chance that a Premier League midfielder or forward scores in their next match, if they play. It covers the next three gameweeks of 2026-27 and updates by itself. A non-commercial project for fun and learning, not for betting.
 

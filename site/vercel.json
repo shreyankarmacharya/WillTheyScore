@@ -1,0 +1,4 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "bash scripts/fetch_fpl_inputs.sh && python3 scripts/export_data.py && npm run build"
+}
