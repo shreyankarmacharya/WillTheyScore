@@ -380,7 +380,6 @@ h1 {
 .detail-block > p { max-inline-size: 76ch; color: var(--secondary); margin-block-start: 10px; }
 .detail-block .method-inputs { margin-block-start: 20px; }
 .detail-block code { font-size: .88em; overflow-wrap: anywhere; }
-.detail-block .related { margin-block-start: 16px; }
 .related { padding-block-start: 16px; border-block-start: 1px solid var(--rule); font-size: 14px; }
 .related a, .fixture-links a { padding-block: 4px; }
 .week-totals { padding-block: 24px; border-block-end: 1px solid var(--rule); }
@@ -439,11 +438,24 @@ h1 {
 .archive-score { display: flex; gap: 16px; justify-content: space-between; text-align: end; }
 .archive-score dd { font-size: 18px; font-weight: 500; }
 .archive-score div:last-child dd { color: var(--pitch); }
+.player-directory { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 24px; }
+.player-directory a {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 20px;
+  text-decoration-color: #94b7a9;
+}
+.player-directory a:hover { text-decoration-color: currentColor; }
 .comparison { margin-block: 20px; }
 .comparison th, .comparison td { padding-block: 12px; }
 .comparison tbody tr:last-child { border-block-end: 1px solid var(--line); }
 .results-record .live-record { margin-block-end: 20px; }
 @media (max-width: 900px) {
+  .player-directory { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .archive-row { grid-template-columns: 1fr 1fr; }
   .archive-row > :nth-child(4) { grid-row: 1; grid-column: 2; }
   .archive-score { max-width: 250px; text-align: start; }
@@ -451,6 +463,7 @@ h1 {
   .match-top { grid-template-columns: 1.2fr 1fr 1.2fr 1fr; }
 }
 @media (max-width: 680px) {
+  .player-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
   .header-inner { gap: 8px; }
   .site-nav { gap: 0 16px; }
   .crumbs { padding-block: 16px; }

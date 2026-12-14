@@ -4,12 +4,13 @@ import { data, paths, profiles, weekUrl } from '../../routes.mjs';
 import { status, timestamp, lead } from '../../format.mjs';
 export function getStaticPaths() { return paths('archive'); }
 const { page } = Astro.props;
+const players = [...profiles].sort((a, b) => a.label.localeCompare(b.label, 'en'));
 ---
 <Page page={page}>
   <header class="detail-head">
     <p class="season">Premier League · {data.season}</p>
     <h1>Forecast archive</h1>
-    <p class="intro-copy">Follow each gameweek from its first forecast to the checked results. The counts cover appearances by the {data.featuredCount} featured players.</p>
+    <p class="intro-copy">Follow each gameweek from its first forecast to the checked results. The counts cover appearances by the <a href="#players">{data.featuredCount} featured players</a>.</p>
   </header>
   <section class="archive-list" aria-label="Issued gameweeks">
     {[...data.weeks].reverse().map(w => {
@@ -30,8 +31,10 @@ const { page } = Astro.props;
     })}
   </section>
   <p class="section-source">Expected counts sum the unrounded, one-week chances for players who appeared. The record starts with GW{data.weeks[0].number}. <a href="/results/">See the full results</a></p>
-  <section class="detail-block">
+  <section class="detail-block" id="players">
     <h2>Player histories</h2>
-    <nav class="related" aria-label="Player histories">{profiles.map(p => <a href={p.url}>{p.label}</a>)}</nav>
+    <nav class="player-directory" aria-label="Player histories">
+      {players.map(p => <a href={p.url}>{p.label}</a>)}
+    </nav>
   </section>
 </Page>

@@ -29,5 +29,9 @@ const next = upcoming.find(e => !['departed', 'no_forecast'].includes(e.row.avai
     <div class="match-list">{past.map(entry => <Match {...entry} profile />)}</div>
   </section>}
   <p class="section-source">Match times are in UTC. Reconstructed labels use compatible FPL snapshots. The probabilities come from the saved issues.</p>
-  <nav class="related" aria-label="More forecasts"><a href="/#forecasts">All featured players</a><a href={archiveUrl}>Season archive</a><a href="/methodology/">How it works</a></nav>
+  <nav class="related" aria-label="More forecasts">
+    <a href="/#forecasts">Forecast board</a>
+    <a href={`${archiveUrl}#players`}>All player histories</a>
+    <a href="/methodology/">How it works</a>
+  </nav>
 </Page>

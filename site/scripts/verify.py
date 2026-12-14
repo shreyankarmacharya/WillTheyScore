@@ -72,6 +72,8 @@ def verify():
     root = (DIST / "robots.txt").read_text().split("Sitemap: ")[1].strip().removesuffix("sitemap.xml")
     assert root.startswith("https://") and root.endswith("/")
     pages, hashes = {}, {}
+    profiles = {f'/players/{p["slug"]}/': p for p in data["players"]}
+    assert len(profiles) == len({p["code"] for p in profiles.values()}) == data["featuredCount"]
     expected = {}
     for week in data["weeks"]:
         for row in week["forecasts"]:
@@ -99,11 +101,17 @@ def verify():
         elif route.startswith("/gameweeks/"):
             assert set(page.forecasts) == {k for k in expected if k.split("-")[0] == route.split("/")[-2]}
         elif route.startswith("/players/"):
-            assert set(page.forecasts) == {k for k in expected if k.split("-")[1] == route.rstrip("/").split("-")[-1]}
+            player = profiles[route]
+            assert page.schema[0]["about"]["name"] == player["name"], route
+            history = {k for k in expected if k.split("-")[1] == player["code"]}
+            assert history and page.forecasts.keys() == history, route
         pages[route] = page
         hashes[url] = material_hash(html)
     assert set(sitemap) == (set() if preview else set(hashes)) and len(sitemap) == len(set(sitemap))
     assert {"forecasts", "results", "method"} <= pages["/"].ids
+    assert profiles.keys() <= pages.keys(), "Missing player page"
+    for route in ("/", f'/archive/{data["seasonId"]}/'):
+        assert profiles.keys() <= set(pages[route].links), f"Missing player link on {route}"
     reachable = {"/"}
     pending = ["/"]
     while pending:

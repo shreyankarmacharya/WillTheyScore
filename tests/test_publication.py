@@ -47,7 +47,6 @@ def pilot():
 def test_audit_totals_and_original_probabilities(pilot):
     data = site.build_data(*pilot, NOW)
     assert data["published"] == [14, 15, 16, 17]
-    assert len(data["players"]) == 5
     assert [w["number"] for w in data["forecast"]["gameweeks"]] == [16, 17, 18]
     assert [w["phase"] for w in data["weeks"]][:3] == ["checked", "checked", "locked"]
     haaland = data["forecast"]["gameweeks"][0]["forecasts"][0]
@@ -65,6 +64,27 @@ def test_audit_totals_and_original_probabilities(pilot):
     assert [round(h["logLoss"], 3) for h in data["evaluation"]["matched"]] == [0.319, 0.321, 0.323]
     assert {h["appearances"] for h in data["evaluation"]["matched"]} == {2036}
     assert data["adjustment"]["same"] == 338
+
+
+def test_every_featured_player_has_a_stable_profile(pilot):
+    data = site.build_data(*pilot, NOW)
+    profiles = {p["code"]: p["slug"] for p in data["players"]}
+    assert len(profiles) == len(data["players"]) == data["featuredCount"] == 20
+    assert profiles.keys() == pilot[-1].keys()
+    assert profiles["223094"] == "erling-haaland-223094"
+    assert profiles["244851"] == "cole-palmer-244851"
+    assert profiles["141746"] == "bruno-fernandes-141746"
+    assert profiles["224117"] == "viktor-gyokeres-224117"
+    assert profiles["184029"] == "martin-odegaard-184029"
+    assert profiles["551499"] == "victor-munoz-551499"
+    assert site.build_data(*pilot, CUTOFF)["players"] == data["players"]
+
+
+def test_missing_history_cannot_publish_an_empty_profile(pilot):
+    rows, issues, state, outcomes, featured = pilot
+    extra = dict(featured["223094"], code="999999", title="No history")
+    with pytest.raises(ValueError, match="Missing featured player history.*999999"):
+        site.build_data(rows, issues, state, outcomes, {**featured, extra["code"]: extra}, NOW)
 
 
 def test_deadline_and_last_week_do_not_promote_old_issues(pilot):

@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import re
 import sys
+import unicodedata
 
 SITE = Path(__file__).resolve().parents[1]
 ROOT = SITE.parent
@@ -16,10 +17,6 @@ import publication as pub  # noqa: E402
 EVALUATION = ROOT / "evaluation"
 OUTPUT = SITE / "src/data/site.json"
 EVALUATION_WINDOW = "GW1–13"
-PILOT = {
-    "223094": "erling-haaland", "244851": "cole-palmer", "141746": "bruno-fernandes",
-    "224117": "viktor-gyokeres", "184029": "martin-odegaard",
-}
 NAMES = {"141746": "Bruno Fernandes", "551499": "Víctor Muñoz"}
 OUT_STATUSES = {"i", "s", "u", "n"}
 DOUBTFUL_CHANCES = {25, 50, 75}
@@ -31,6 +28,14 @@ SUSPENDED = re.compile(r"Suspended until ")
 DEPARTED = re.compile(r"has (?:joined .*(?:permanently|for the rest of the sea)|departed)", re.IGNORECASE)
 # Rows with nothing to rank go last, in this order.
 LAST = {"out": 1, "departed": 2, "no_match": 3, "no_forecast": 4}
+
+
+def profile_slug(player):
+    """Use the frozen cohort title, independent of display-name and club changes."""
+    name = player["title"].partition(" (")[0].lower().replace("ø", "o")
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_name).strip("-")
+    return f'{slug}-{player["code"]}'
 
 
 def availability(player, is_next):
@@ -387,11 +392,13 @@ def build_data(archive, issues, state, results, featured, now):
     # Once a week has a history it never rolls off the archive.
     published = [w["number"] for w in weeks if w["number"] >= 14 and w["forecasts"]
                  and (w["number"] <= 17 or w["horizon"] <= 2 or w["phase"] in ("locked", "checked"))]
-    players = []
-    for code, slug in PILOT.items():
-        entries = [r for w in weeks for r in w["forecasts"] if r["code"] == code]
-        if len(entries) >= 2 and any(r.get("minutes") or len(r["revisions"]) > 1 for r in entries):
-            players.append({"slug": f"{slug}-{code}", "code": code, "name": featured[code]["full_name"]})
+    missing_history = featured.keys() - {r["code"] for w in weeks for r in w["forecasts"]}
+    if missing_history:
+        raise ValueError(f"Missing featured player history for {sorted(missing_history)}")
+    players = [
+        {"slug": profile_slug(player), "code": player["code"], "name": player["full_name"]}
+        for player in featured.values()
+    ]
     h1 = [r for r in archive if r["issued_at"] == latest["issuedAt"] and r["horizon"] == "1"]
     deltas = [abs(float(r["p"]) - float(r["p_base"])) * 100 for r in h1]
     return {
