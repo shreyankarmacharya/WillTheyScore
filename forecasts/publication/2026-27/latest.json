@@ -462,8 +462,8 @@
   }
  },
  "observation": {
-  "next": 16,
-  "observedAt": "2026-12-14T05:04:15Z",
+  "next": 17,
+  "observedAt": "2026-12-19T12:05:23Z",
   "players": {
    "114283": {
     "chance_of_playing_next_round": 100,
