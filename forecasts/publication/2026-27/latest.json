@@ -583,7 +583,7 @@
  },
  "observation": {
   "next": 18,
-  "observedAt": "2026-12-27T00:03:16Z",
+  "observedAt": "2026-12-27T18:07:17Z",
   "players": {
    "114283": {
     "chance_of_playing_next_round": 0,
@@ -724,6 +724,16 @@
     "status": "a",
     "suspended": false,
     "team": 15
+   },
+   "475168": {
+    "chance_of_playing_next_round": 75,
+    "condition": "Knee injury",
+    "departed": false,
+    "news_added": "2026-12-27T15:30:06.955008Z",
+    "returnDate": null,
+    "status": "d",
+    "suspended": false,
+    "team": 6
    },
    "482616": {
     "chance_of_playing_next_round": 75,
