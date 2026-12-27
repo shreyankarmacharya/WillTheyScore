@@ -11,7 +11,7 @@ Treat these as a best case. Here every forecast had complete, up-to-date results
 | Players | Appearances | Forecast | Actual | Log loss | Log loss, same chance for everyone |
 |---|---|---|---|---|---|
 | All midfielders and forwards | 2,398 | 11.0% | 11.3% | 0.325 | 0.353 |
-| The 20 shown on the site | 213 | 17.8% | 23.0% | 0.514 | 0.583 |
+| The original 20 players | 213 | 17.8% | 23.0% | 0.514 | 0.583 |
 
 The 20 were picked by popularity, so they are not a fair test. The forecasts for them have been too low.
 
@@ -27,7 +27,7 @@ A forecast three gameweeks ahead cannot cover the first two gameweeks of the sea
 | 2 | 2,036 | 11.1% | 11.1% | 0.321 | 0.349 |
 | 3 | 2,036 | 11.0% | 11.1% | 0.323 | 0.349 |
 
-### The 20 players shown on the site
+### The original 20 players
 
 | Gameweeks ahead | Appearances | Forecast | Actual | Log loss | Log loss, same chance for everyone |
 |---|---|---|---|---|---|

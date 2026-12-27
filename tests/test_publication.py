@@ -69,7 +69,8 @@ def test_audit_totals_and_original_probabilities(pilot):
 def test_every_featured_player_has_a_stable_profile(pilot):
     data = site.build_data(*pilot, NOW)
     profiles = {p["code"]: p["slug"] for p in data["players"]}
-    assert len(profiles) == len(data["players"]) == data["featuredCount"] == 20
+    assert len(profiles) == len(data["players"]) == data["featuredCount"] == 21
+    assert data["cohortCount"] == len(data["evaluation"]["players"]) == 20
     assert profiles.keys() == pilot[-1].keys()
     assert profiles["223094"] == "erling-haaland-223094"
     assert profiles["244851"] == "cole-palmer-244851"
@@ -77,7 +78,40 @@ def test_every_featured_player_has_a_stable_profile(pilot):
     assert profiles["224117"] == "viktor-gyokeres-224117"
     assert profiles["184029"] == "martin-odegaard-184029"
     assert profiles["551499"] == "victor-munoz-551499"
+    assert profiles["475168"] == "joao-pedro-475168"
     assert site.build_data(*pilot, CUTOFF)["players"] == data["players"]
+
+
+def test_joao_pedro_history_and_original_group(pilot):
+    rows, issues, state, outcomes, featured = deepcopy(pilot)
+    # Give the new player an appearance to check that only the full sample changes.
+    outcomes[14]["matches"]["165-134"] = [475168, 60, 1]
+    data = site.build_data(rows, issues, state, outcomes, featured, NOW)
+    pedro = next(p for p in data["players"] if p["code"] == "475168")
+    assert pedro["name"] == "João Pedro" and not pedro["inCohort"]
+    assert set(pedro["alternateNames"]) == {"Joao Pedro", "João Pedro Junqueira de Jesus"}
+    assert not any(p["code"] == pedro["code"] for p in data["evaluation"]["players"])
+    assert data["liveScores"]["appearances"] == 371 and data["liveScores"]["scored"] == 39
+    assert sum(w["featured"]["appearances"] for w in data["liveRecord"]) == 32
+    assert sum(w["featured"]["scored"] for w in data["liveRecord"]) == 5
+    history = [r for w in data["weeks"] for r in w["forecasts"] if r["code"] == pedro["code"]]
+    assert history[1]["status"] == "scored"
+    assert all(r["club"] == "Chelsea" and r["position"] == "FWD" for r in history)
+    assert [r["probability"] for r in history[-3:]] == [0.283362, 0.256262, 0.275653]
+    assert history[-3]["availability"] == "unconfirmed"
+
+
+def test_joao_pedro_availability_refresh(pilot):
+    rows, issues, state, outcomes, featured = deepcopy(pilot)
+    bootstrap = {"events": [{"id": 1, "deadline_time": "2026-08-21T17:30:00Z", "is_next": False},
+                            {"id": 16, "is_next": True}],
+                 "elements": [{"code": 475168, "team": 6, "status": "d", "news_added": NOW,
+                               "chance_of_playing_next_round": 50}]}
+    state["observation"] = site.pub.observation(bootstrap, NOW)
+    board = site.build_data(rows, issues, state, outcomes, featured, NOW)["forecast"]["gameweeks"]
+    matches = [next(r for r in w["forecasts"] if r["code"] == "475168") for w in board]
+    assert matches[0]["availability"] == "doubtful"
+    assert [r["chanceOfPlaying"] for r in matches] == [50, None, None]
 
 
 def test_missing_history_cannot_publish_an_empty_profile(pilot):

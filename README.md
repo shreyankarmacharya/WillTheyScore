@@ -18,7 +18,7 @@ To cite a forecast, link to its gameweek row and include the player, opponent, U
 
 Across all midfielders and forwards in gameweeks 1-13, checked after the matches, forecasts one gameweek ahead said players would score 11.0% of the time. They did 11.3% of the time.
 
-The site shows 20 popular players, picked by Wikipedia page views. Forecasts for them have been too low (37.9 matches with a goal forecast, 49 actual), so treat them as fun to follow, not as a fair test. [Full numbers](evaluation/README.md).
+The board features 21 players, including [João Pedro](https://will-they-score.vercel.app/players/joao-pedro-475168/). The weekly comparison and backtest keep the original 20 players picked by Wikipedia page views. The model underestimated that group in the backtest (37.9 scoring appearances forecast, 49 actual). [Full numbers](evaluation/README.md).
 
 ## What's in here
 

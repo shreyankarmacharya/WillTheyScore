@@ -102,7 +102,10 @@ def verify():
             assert set(page.forecasts) == {k for k in expected if k.split("-")[0] == route.split("/")[-2]}
         elif route.startswith("/players/"):
             player = profiles[route]
-            assert page.schema[0]["about"]["name"] == player["name"], route
+            person = page.schema[0]["about"]
+            assert person["@type"] == "Person" and person["name"] == player["name"], route
+            assert person.get("alternateName", []) == player["alternateNames"], route
+            assert player["name"] in page.meta["og:title"] and player["name"] in page.meta["description"], route
             history = {k for k in expected if k.split("-")[1] == player["code"]}
             assert history and page.forecasts.keys() == history, route
         pages[route] = page

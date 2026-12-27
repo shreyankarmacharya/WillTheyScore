@@ -143,7 +143,7 @@ export function liveRecord(data, detailed = false) {
         <table class="data-table record-table">
           <caption class="visually-hidden">One-week scoring forecasts and actual scoring appearances</caption>
           <thead>
-            <tr><th scope="col" rowspan="2">Week</th><th scope="colgroup" colspan="3">All midfielders and forwards</th><th scope="colgroup" colspan="3">Featured ${data.featuredCount}</th></tr>
+            <tr><th scope="col" rowspan="2">Week</th><th scope="colgroup" colspan="3">All midfielders and forwards</th><th scope="colgroup" colspan="3">Original ${data.cohortCount}</th></tr>
             <tr>${columns}${columns}</tr>
           </thead>
           <tbody>${weeks.map((week) => `<tr id="record-${week.number}"><th scope="row"><a href="${weekLink(week.number)}">GW${week.number}</a></th>${cells((group, field) => week[group][field])}</tr>`).join('\n')}</tbody>
@@ -176,10 +176,10 @@ export function evaluationSection(data) {
       </div>
     </section>
     <section class="groups" aria-labelledby="groups-title">
-      <h3 id="groups-title" class="results-subtitle backtest-title">All players vs. the ${data.featuredCount} on this page</h3>
+      <h3 id="groups-title" class="results-subtitle backtest-title">All players vs. the original ${data.cohortCount}</h3>
       <div class="backtest-intro">
-        <p>The model was tested on every Premier League midfielder and forward, not just the ${data.featuredCount} shown on this page. Across all of them, its forecasts were close to what happened${comparison}.</p>
-        <p>The ${data.featuredCount} featured players were chosen by Wikipedia page views. They are an unusual sample. The model ${direction} how often they scored. One likely reason, which I haven’t tested, is that players who are scoring get looked up more.</p>
+        <p>We tested the model on every Premier League midfielder and forward. Across all of them, its forecasts were close to what happened${comparison}.</p>
+        <p>We chose the original ${data.cohortCount} players by Wikipedia page views. They are an unusual sample. The model ${direction} how often they scored. One likely reason, which I haven’t tested, is that players who are scoring get looked up more.</p>
       </div>
       <div class="result-grid">
         <section class="all-result" aria-labelledby="all-title">
@@ -191,7 +191,7 @@ export function evaluationSection(data) {
           </dl>
         </section>
         <section class="feature-result" aria-labelledby="featured-title">
-          <h4 id="featured-title">The ${data.featuredCount} featured players</h4>
+          <h4 id="featured-title">The original ${data.cohortCount} players</h4>
           <p class="muted">${integer(evaluation.featuredAppearances)} appearances in the backtest</p>
           <dl class="score-pair">
             <div><dt>Average chance forecast</dt><dd>${percent(featuredForecast)}</dd></div>
@@ -200,7 +200,7 @@ export function evaluationSection(data) {
         </section>
       </div>
       <details class="player-results">
-        <summary>The ${data.featuredCount} featured players one by one</summary>
+        <summary>The original ${data.cohortCount} players one by one</summary>
         <div class="evaluation-scroll" tabindex="0" role="region" aria-label="Player by player results">
           <table class="data-table">
             <thead><tr><th scope="col">Player</th><th scope="col">Appearances</th><th scope="col">Forecast</th><th scope="col">Actual</th></tr></thead>
@@ -215,6 +215,7 @@ export function evaluationSection(data) {
 
 export function methodSection(data) {
   const [start, end] = data.pageviewWindow.map((value) => date.format(new Date(value)));
+  const additions = data.players.filter(p => !p.inCohort).map(playerName);
   return `<section id="method" class="content-section" aria-labelledby="method-title">
     <header class="section-heading">
       <h2 id="method-title">How it works</h2>
@@ -242,7 +243,7 @@ export function methodSection(data) {
       <section>
         <h3>Made before the matches</h3>
         <p>Each issue records when the forecast run started. We evaluate the last eligible one-week forecast for each match.</p>
-        <p>The ${data.featuredCount} players were picked by how often their Wikipedia pages were viewed from ${start} to ${end}. Fixtures and availability come from FPL.</p>
+        <p>We chose the original ${data.cohortCount} players by Wikipedia page views from ${start} to ${end}.${additions.length ? ` We later added ${additions.join(', ')} to the board.` : ''} Fixtures and availability come from FPL.</p>
         <p><a href="${REPO}/blob/main/forecasts/archive.csv">See every forecast</a> · <a href="/methodology/">Read the methodology</a></p>
       </section>
     </div>

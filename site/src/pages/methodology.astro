@@ -28,7 +28,7 @@ const version = data.forecast.modelVersion;
   </section>
   <section class="detail-block">
     <h2>Who counts?</h2>
-    <p>The model covers Premier League midfielders and forwards. We chose the {data.featuredCount} on the board by median daily Wikipedia page views from {start} to {end}. Popular players can score more often than the wider group, so we report both separately.</p>
+    <p>The model covers Premier League midfielders and forwards. The board shows {data.featuredCount} players. We chose the original {data.cohortCount} by median daily Wikipedia page views from {start} to {end}. We keep that group fixed for both the backtest and the weekly results. Players added later count in the full sample.</p>
     <p>We score the last eligible forecast made one gameweek ahead for each player and fixture. One or more goals count as one success. Zero minutes and missing results are excluded. A double gameweek has two separate chances. A blank has none.</p>
     <p>For comparison, the backtest gives everyone the same probability within each lead. We compare both models on the same appearances. Lower log loss and Brier scores are better. See <a href="/results/">how the forecasts did</a>.</p>
   </section>

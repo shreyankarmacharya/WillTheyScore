@@ -13,12 +13,21 @@ COHORT = "featured20-20261205"
 PUBLICATION = ROOT / "forecasts/publication" / SEASON
 ISSUES = PUBLICATION / "issues.jsonl"
 FEATURED = ROOT / "data/featured/featured20.csv"
+ADDITIONS = ROOT / "data/featured/additions.csv"
 SCHEMA = 1
 
 
 def read_csv(path):
     with path.open(encoding="utf-8", newline="") as source:
         return list(csv.DictReader(source))
+
+
+def site_players():
+    """Keep later additions separate from the original page-view ranking."""
+    players = read_csv(FEATURED) + read_csv(ADDITIONS)
+    if len({p["code"] for p in players}) != len(players):
+        raise ValueError("Duplicate player code on the forecast board")
+    return players
 
 
 def utc():
@@ -34,7 +43,7 @@ def check_season(bootstrap):
 def observation(bootstrap, at):
     """Retain only featured availability flags. Keep news text out of the repository."""
     check_season(bootstrap)
-    codes = {int(p["code"]) for p in read_csv(FEATURED)}
+    codes = {int(p["code"]) for p in site_players()}
     flags = {}
     for p in bootstrap["elements"]:
         if p["code"] not in codes:

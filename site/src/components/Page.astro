@@ -13,7 +13,10 @@ const website = { '@type': 'WebSite', '@id': absolute('/#website'), name: 'Will 
 const document = {
   '@type': 'WebPage', '@id': canonical + '#page', name: page.title, url: canonical,
   description: page.description, isPartOf: {'@id': website['@id']},
-  ...(page.player && { about: { '@type': 'Person', '@id': canonical + '#player', name: page.player.name } }),
+  ...(page.player && { about: {
+    '@type': 'Person', '@id': canonical + '#player', name: page.player.name,
+    ...(page.player.alternateNames.length && { alternateName: page.player.alternateNames }),
+  } }),
 };
 const schema = {
   '@context': 'https://schema.org', '@graph': [document, root ? website : {
