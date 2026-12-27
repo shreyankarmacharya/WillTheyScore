@@ -10,7 +10,7 @@ const players = [...profiles].sort((a, b) => a.label.localeCompare(b.label, 'en'
   <header class="detail-head">
     <p class="season">Premier League · {data.season}</p>
     <h1>Forecast archive</h1>
-    <p class="intro-copy">Follow each gameweek from its first forecast to the checked results. The counts cover appearances by the <a href="#players">{data.featuredCount} featured players</a>.</p>
+    <p class="intro-copy">Follow each gameweek or browse <a href="#players">all {data.featuredCount} player histories</a>. The weekly totals cover the original {data.cohortCount} players.</p>
   </header>
   <section class="archive-list" aria-label="Issued gameweeks">
     {[...data.weeks].reverse().map(w => {

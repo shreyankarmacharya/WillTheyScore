@@ -20,7 +20,7 @@ export const home = page('home', '/', 'Premier League goalscorer forecasts',
 export const method = page('method', '/methodology/', 'How we forecast a goal if a player plays',
   'How playing time, scoring history, opponents and recent form feed into Premier League goalscorer forecasts, and how we check the results.', 'How it works');
 export const results = page('results', '/results/', 'Premier League scorer forecast accuracy',
-  `Compare saved ${season} predictions with checked results and explore the separate ${data.evaluation.window} backtest for all midfielders and forwards and the featured ${featuredCount}.`, 'Results');
+  `Compare saved ${season} predictions with checked results and explore the separate ${data.evaluation.window} backtest for all midfielders and forwards and the original ${data.cohortCount}.`, 'Results');
 export const archive = page('archive', archiveUrl, `Premier League forecast archive, ${season}`,
   `Find ${season} scoring forecasts by gameweek, with FPL deadlines, pending matches and checked results for the featured players.`, `${season} archive`, {season: seasonId});
 
@@ -32,10 +32,15 @@ export const gameweeks = weeks.filter(w => published.includes(w.number)).map(wee
     `GW${number} of ${season} for the ${featuredCount} featured players. See the chance of scoring if they play, forecast changes and ${scope} by fixture.`,
     `GW${number}`, {season: seasonId, gw: String(number)}), week};
 });
+const board = forecast.gameweeks.flatMap(week => week.forecasts);
 export const profiles = players.map(player => {
   const {name, slug} = player;
+  const match = board.find(row => row.code === player.code && row.opponent && !['departed', 'no_forecast'].includes(row.availability));
+  const description = match
+    ? `Will ${name} score for ${match.club} against ${match.opponent}? See his GW${match.gw} goal probability if he plays, upcoming Premier League fixtures and past results.`
+    : `See ${name}’s Premier League scoring forecasts by match, including his chance of a goal if he plays, earlier estimates and results.`;
   return {...page('player', `/players/${slug}/`, `${name} scoring chances`,
-    `See ${name}’s Premier League chance of scoring at least once if he plays, with upcoming opponents, dated forecasts and past outcomes.`, name, {slug}), player};
+    description, name, {slug}), player};
 });
 export const pages = [home, method, results, archive, ...gameweeks, ...profiles];
 export const paths = kind => pages.filter(p => p.kind === kind).map(p => ({params: p.params, props: {page: p}}));

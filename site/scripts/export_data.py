@@ -17,7 +17,7 @@ import publication as pub  # noqa: E402
 EVALUATION = ROOT / "evaluation"
 OUTPUT = SITE / "src/data/site.json"
 EVALUATION_WINDOW = "GW1–13"
-NAMES = {"141746": "Bruno Fernandes", "551499": "Víctor Muñoz"}
+NAMES = {"141746": "Bruno Fernandes", "551499": "Víctor Muñoz", "475168": "João Pedro"}
 OUT_STATUSES = {"i", "s", "u", "n"}
 DOUBTFUL_CHANCES = {25, 50, 75}
 # The two ways FPL news gives a return date. A ban's end is fixed; an injury date is an estimate
@@ -30,11 +30,15 @@ DEPARTED = re.compile(r"has (?:joined .*(?:permanently|for the rest of the sea)|
 LAST = {"out": 1, "departed": 2, "no_match": 3, "no_forecast": 4}
 
 
+def plain_name(name):
+    name = name.replace("Ø", "O").replace("ø", "o")
+    return unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+
+
 def profile_slug(player):
-    """Use the frozen cohort title, independent of display-name and club changes."""
-    name = player["title"].partition(" (")[0].lower().replace("ø", "o")
-    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
-    slug = re.sub(r"[^a-z0-9]+", "-", ascii_name).strip("-")
+    """Use the saved title, independent of display-name and club changes."""
+    name = plain_name(player["title"].partition(" (")[0]).lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", name).strip("-")
     return f'{slug}-{player["code"]}'
 
 
@@ -292,6 +296,9 @@ def current_fixture(row, gw, state):
 def build_data(archive, issues, state, results, featured, now):
     if state["season"] != pub.SEASON or state["schema"] != pub.SCHEMA:
         raise ValueError("Invalid publication state")
+    # Both accuracy comparisons use the original group, even as the board grows.
+    evaluation = saved_evaluation(featured)
+    cohort = {p["code"] for p in evaluation["players"]}
     history = history_index(archive, issues, now)
     deadlines = state["deadlines"]
     latest = max((h[-1]["issue"] for pairs in history.values() for h in pairs.values()),
@@ -341,6 +348,8 @@ def build_data(archive, issues, state, results, featured, now):
             flag = observation["players"].get(code) if not locked else None
             kickoff = state["fixtures"][fixture]["kickoff"] if matches else row["kickoff"]
             news = match_news(news_player(flag), observation["next"] == gw, kickoff, starts[code])
+            if not locked and flag is None:
+                news["availability"] = "unconfirmed"
             if not locked and flag and row["team"] != flag["team"]:
                 news["availability"] = "departed"
                 news["news"] = "Club changed since this forecast"
@@ -358,7 +367,7 @@ def build_data(archive, issues, state, results, featured, now):
         if result and any(r["horizon"] == 1 for r in selected):
             evaluated.extend(played)
             record = {"number": gw, "all": scores(played),
-                      "featured": scores([r for r in played if r["code"] in featured]),
+                      "featured": scores([r for r in played if r["code"] in cohort]),
                       "missing": missing, "checkedAt": result["checkedAt"],
                       "changes": [{"at": c["at"], "count": len(c["before"])} for c in result["changes"]]}
             live.append(record)
@@ -396,20 +405,21 @@ def build_data(archive, issues, state, results, featured, now):
     if missing_history:
         raise ValueError(f"Missing featured player history for {sorted(missing_history)}")
     players = [
-        {"slug": profile_slug(player), "code": player["code"], "name": player["full_name"]}
+        {"slug": profile_slug(player), "code": player["code"], "name": player["full_name"],
+         "alternateNames": player["alternateNames"], "inCohort": player["code"] in cohort}
         for player in featured.values()
     ]
     h1 = [r for r in archive if r["issued_at"] == latest["issuedAt"] and r["horizon"] == "1"]
     deltas = [abs(float(r["p"]) - float(r["p_base"])) * 100 for r in h1]
     return {
         "season": pub.SEASON.replace("-", "–"), "seasonId": pub.SEASON, "featuredCount": len(featured),
-        "pageviewWindow": next(iter(featured.values()))["window"].split(".."),
+        "cohortCount": len(cohort), "pageviewWindow": next(iter(featured.values()))["window"].split(".."),
         "forecast": {"issuedAt": latest["issuedAt"], "snapshotAt": latest["snapshotAt"],
                      "teamNewsAt": observation["observedAt"], "modelVersion": latest["version"],
                      "dataCoverage": latest["coverage"], "gameweeks": board, "next": next_gw,
                      "lastDeadline": max(deadlines.values()), "cutoff": latest["cutoff"]},
         "weeks": weeks, "published": published, "players": players, "liveRecord": live,
-        "liveScores": scores(evaluated), "evaluation": saved_evaluation(featured),
+        "liveScores": scores(evaluated), "evaluation": evaluation,
         "adjustment": {"gw": latest["next"], "count": len(deltas), "same": deltas.count(0),
                        "mean": math.fsum(deltas) / len(deltas), "max": max(deltas)} if deltas else None,
     }
@@ -417,9 +427,11 @@ def build_data(archive, issues, state, results, featured, now):
 
 def inputs():
     featured = {}
-    for item in pub.read_csv(pub.FEATURED):
+    for item in pub.site_players():
         code = item["code"]
-        featured[code] = {**item, "full_name": NAMES.get(code, item["full_name"]),
+        name = NAMES.get(code, item["full_name"])
+        featured[code] = {**item, "full_name": name,
+                          "alternateNames": sorted({item["full_name"], plain_name(name)} - {name}),
                           "aliases": " ".join([item["full_name"], item["title"], item["web_name"]])}
     return (pub.read_csv(ROOT / "forecasts/archive.csv"), pub.load_issues(),
             json.loads((pub.PUBLICATION / "latest.json").read_text()),

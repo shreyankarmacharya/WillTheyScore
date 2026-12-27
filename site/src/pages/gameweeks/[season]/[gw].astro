@@ -36,7 +36,7 @@ const heading = phase === 'checked' ? 'forecasts and results' : phase === 'locke
     </dl>
   </header>
   {record && <section class="week-totals">
-    <h2>How the featured players did</h2>
+    <h2>How the original {data.cohortCount} players did</h2>
     <dl class="score-pair">
       <div><dt>Appearances</dt><dd>{record.featured.appearances}</dd></div>
       <div><dt>Expected to score</dt><dd>{record.featured.expected.toFixed(2)}</dd></div>

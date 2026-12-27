@@ -22,7 +22,7 @@ const pending = data.weeks.filter(w => w.phase === 'locked');
     <Fragment set:html={liveRecord(data, true)} />
     {pending.map(w => <p><a href={weekLink(w.number)}>GW{w.number}</a> is locked. Results are pending.</p>)}
     {weeks.filter(w => w.missing).map(w => <p>GW{w.number} has {w.missing} unresolved results. These are excluded.</p>)}
-    <p>Only positive minutes count. Each player can score once for this comparison, even with a hat-trick. We add the unrounded probabilities for those who played. The featured group is part of the full sample.</p>
+    <p>Only positive minutes count. Each player can score once for this comparison, even with a hat-trick. We add the unrounded probabilities for those who played. The original {data.cohortCount} players are part of the full sample.</p>
     <p>Issues are dated by run start. Early rows were imported later, so these timestamps alone do not prove public availability before kickoff.</p>
   </section>}
   {liveScores.probability && <section class="detail-block">
@@ -45,10 +45,10 @@ const pending = data.weeks.filter(w => w.phase === 'locked');
       <thead><tr><th scope="col">Players</th><th scope="col">Played</th><th scope="col">Forecast</th><th scope="col">Actual</th></tr></thead>
       <tbody>
         <tr><th scope="row">All</th><td>{integer(all.appearances)}</td><td>{percent(all.forecastRate)}</td><td>{percent(all.observedRate)}</td></tr>
-        <tr><th scope="row">Featured</th><td>{evaluation.featuredAppearances}</td><td>{percent(evaluation.featuredExpected / evaluation.featuredAppearances)}</td><td>{percent(evaluation.featuredScored / evaluation.featuredAppearances)}</td></tr>
+        <tr><th scope="row">Original {data.cohortCount}</th><td>{evaluation.featuredAppearances}</td><td>{percent(evaluation.featuredExpected / evaluation.featuredAppearances)}</td><td>{percent(evaluation.featuredScored / evaluation.featuredAppearances)}</td></tr>
       </tbody>
     </table>
-    <p>Across all players, log loss was {threeDecimals(all.logLoss)} against {threeDecimals(all.flatLogLoss)} for a flat {percent(all.flatRate)} chance. The model underestimated the {data.featuredCount} popular players, who were selected by Wikipedia views.</p>
+    <p>Across all players, log loss was {threeDecimals(all.logLoss)} against {threeDecimals(all.flatLogLoss)} for a flat {percent(all.flatRate)} chance. The model underestimated the original {data.cohortCount} players, who were selected by Wikipedia views.</p>
   </section>
   <section class="detail-block">
     <h2>How far ahead?</h2>
