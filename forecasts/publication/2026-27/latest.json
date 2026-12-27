@@ -583,15 +583,15 @@
  },
  "observation": {
   "next": 18,
-  "observedAt": "2026-12-26T18:00:58Z",
+  "observedAt": "2026-12-27T00:03:16Z",
   "players": {
    "114283": {
-    "chance_of_playing_next_round": 100,
+    "chance_of_playing_next_round": 0,
     "condition": null,
     "departed": false,
-    "news_added": "2026-10-24T14:30:09.610430Z",
-    "returnDate": null,
-    "status": "a",
+    "news_added": "2026-12-26T22:30:05.992933Z",
+    "returnDate": "1 Jan",
+    "status": "n",
     "suspended": false,
     "team": 9
    },
