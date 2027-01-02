@@ -703,7 +703,7 @@
  },
  "observation": {
   "next": 20,
-  "observedAt": "2027-01-01T19:20:23Z",
+  "observedAt": "2027-01-02T01:41:22Z",
   "players": {
    "114283": {
     "chance_of_playing_next_round": 100,
@@ -786,12 +786,12 @@
     "team": 15
    },
    "223340": {
-    "chance_of_playing_next_round": 0,
+    "chance_of_playing_next_round": 50,
     "condition": "Thigh injury",
     "departed": false,
     "news_added": "2026-10-21T20:30:09.540957Z",
-    "returnDate": "2 Jan",
-    "status": "i",
+    "returnDate": null,
+    "status": "d",
     "suspended": false,
     "team": 1
    },
